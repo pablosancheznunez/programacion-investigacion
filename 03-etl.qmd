@@ -345,6 +345,12 @@ Este registro va en la sección de métodos: cualquier lector sabe qué se hizo 
 Porque el resto de la información del registro sigue siendo útil para otros análisis; borrar filas reduce la muestra y puede introducir sesgos. Los análisis por año excluirán los ausentes de forma explícita.
 :::
 
+**Intermedio.** Normaliza a mano este DOI siguiendo las reglas del capítulo: `DOI: 10.5555/DEMO.2024.003`.
+
+::: {.webex-solution boton="Ver solución"}
+`10.5555/demo.2024.003`: sin el prefijo «DOI:», sin espacios y en minúsculas (los DOI no distinguen mayúsculas). Así coincidirá con el mismo DOI escrito de otras formas al eliminar duplicados.
+:::
+
 **Avanzado.** Añade a tu ETL una función de validación que falle con un mensaje claro si algún año está fuera de rango o hay DOI duplicados.
 
 ::: {.webex-solution boton="Ver solución"}

@@ -309,6 +309,12 @@ Decisiones: transporte stdio (local), sin claves en el código, registro de toda
 Una plantilla (*prompt*): una instrucción predefinida que la persona elige usar.
 :::
 
+**Intermedio.** ¿Qué diferencia una herramienta (*tool*) de un recurso (*resource*) en un servidor MCP?
+
+::: {.webex-solution boton="Ver solución"}
+Una herramienta es una función que el modelo puede pedir ejecutar (por ejemplo, buscar en una API); un recurso ofrece datos o contexto para leer (por ejemplo, el contenido de un fichero). Las herramientas que modifican cosas necesitan más precauciones que las de solo lectura.
+:::
+
 **Avanzado.** Implementa en Python con FastMCP las dos herramientas de solo lectura de la tabla y pruébalas con el MCP Inspector.
 
 ::: {.webex-solution boton="Ver solución"}

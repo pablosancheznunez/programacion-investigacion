@@ -242,6 +242,12 @@ Prueba final: clonar el repositorio en otra carpeta y ejecutar el script maestro
 El segundo: explica qué cambia y por qué, y permite encontrar el cambio más tarde en el historial.
 :::
 
+**Intermedio.** Escribe las líneas de un `.gitignore` para un proyecto que no debe versionar los datos personales en `datos/brutos/`, los ficheros temporales de R (`.Rhistory`) ni el entorno virtual de Python (`.venv/`).
+
+::: {.webex-solution boton="Ver solución"}
+`datos/brutos/`, `.Rhistory` y `.venv/`, una por línea. Añade también lo que se puede regenerar (por ejemplo `_book/` o `__pycache__/`) y documenta en el README de dónde se obtienen los datos brutos.
+:::
+
 **Avanzado.** Aplica el plan de rescate a un proyecto tuyo y documenta en el README los pasos para reproducirlo.
 
 ::: {.webex-solution boton="Ver solución"}

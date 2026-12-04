@@ -1,0 +1,347 @@
+---
+engine: markdown
+---
+
+# Capítulo 8. Bases de datos y SQL para la investigación {#sec-cap8}
+
+::: {.callout-note appearance="default"}
+## Objetivos
+- Organizar datos de investigación en tablas ordenadas y relacionadas por claves.
+- Consultar una base de datos SQLite con SQL: seleccionar, filtrar, agrupar y ordenar.
+- Combinar tablas con JOIN y usar SQL desde Python y R.
+:::
+
+::: {.callout-note appearance="simple" icon="false"}
+## Glosario del capítulo
+[Datos ordenados](92-glosario.qmd#gl-tidy) · [Clave primaria](92-glosario.qmd#gl-clave) · [SQL](92-glosario.qmd#gl-sql) · [JOIN](92-glosario.qmd#gl-join) · [SQLite](92-glosario.qmd#gl-sqlite)
+:::
+
+::: {.callout-tip appearance="simple" icon="false"}
+## Descargas
+[Plantilla de entrega del reto (.qmd)](plantillas/entrega_reto.qmd){.btn .btn-outline-primary .btn-sm download="entrega_reto.qmd"}
+:::
+
+## Lectura obligatoria
+
+::: {.lectura}
+Wickham, H. (2014). [Tidy data](https://doi.org/10.18637/jss.v059.i10). *Journal of Statistical Software*, 59(10), 1-23.
+:::
+
+### Lecturas complementarias {.unnumbered}
+
+- @broman2018 — Doce consejos para organizar datos en hojas de cálculo sin arrepentirse después.
+
+## 1. Datos ordenados y tablas relacionadas
+
+@wickham2014 llamó **datos ordenados** (*tidy data*) a las tablas en las que:
+
+1. cada **variable** es una columna,
+2. cada **observación** es una fila,
+3. cada **tipo de unidad** de observación tiene su propia tabla.
+
+El tercer principio es el que lleva a las **bases de datos relacionales**: en lugar de repetir el nombre y los datos de la revista en cada artículo, se guarda una tabla de artículos y otra de revistas, unidas por una **clave**.
+
+```{dot}
+//| label: fig-p8-tablas
+//| fig-cap: "Tres tablas relacionadas por claves: artículos, revistas y autores."
+//| fig-alt: "Diagrama de tres tablas. La tabla de artículos tiene identificador, título, año y el identificador de su revista, que apunta a la tabla de revistas. Una tabla intermedia de autorías une artículos y autores."
+digraph {
+  bgcolor="white"; pad=0.2; rankdir=LR;
+  node [shape=record, style="filled", fillcolor="#eef3fb", color="#1a4d8f", fontname="Helvetica", fontsize=11];
+  edge [color="#45433f", fontname="Helvetica", fontsize=10];
+  rev [label="{revistas|id_revista (clave)|nombre|ambito}"];
+  art [label="{articulos|id_articulo (clave)|titulo|anio|citas|id_revista}"];
+  aut [label="{autorias|id_articulo|id_autor|orden}"];
+  per [label="{autores|id_autor (clave)|nombre|orcid}"];
+  art -> rev [label="id_revista"]; aut -> art; aut -> per;
+}
+```
+
+Ventajas para la investigación: cada dato se escribe **una sola vez** (si una revista cambia de nombre, se corrige en un sitio), las consultas son rápidas aunque haya millones de filas y el formato es estable y abierto.
+
+## 2. SQLite: una base de datos en un fichero
+
+**SQLite** guarda toda la base de datos en un único fichero, no necesita servidor y viene incluida en Python. Es ideal para proyectos de investigación: se puede compartir, versionar con sus scripts y abrir desde R, Python o programas como DB Browser for SQLite.
+
+En el navegador, Python (Pyodide) incluye `sqlite3`. Cargamos los datos del capítulo 3 en una base de datos en memoria:
+
+```{pyodide}
+#| autorun: true
+import sqlite3
+import pandas as pd
+
+pub = pd.read_csv("datos/publicaciones.csv", dtype=str)
+con = sqlite3.connect(":memory:")            # en tu ordenador: sqlite3.connect("publicaciones.db")
+pub.to_sql("pub", con, index=False)
+pd.read_sql("SELECT id, titulo, anio, revista, citas FROM pub LIMIT 5", con)
+```
+
+## 3. Consultas básicas
+
+Una consulta SQL se lee casi como una frase en inglés. El orden de las cláusulas es fijo:
+
+```sql
+SELECT columnas            -- qué quiero ver
+FROM tabla                 -- de dónde
+WHERE condición            -- qué filas
+GROUP BY columna           -- agrupar
+HAVING condición           -- filtrar grupos
+ORDER BY columna DESC      -- ordenar
+LIMIT 10;                  -- cuántas filas
+```
+
+```{pyodide}
+#| autorun: true
+# Los tres artículos más citados (las citas están como texto: CAST las convierte en número)
+pd.read_sql("""
+    SELECT titulo, revista, CAST(citas AS INTEGER) AS citas
+    FROM pub
+    ORDER BY CAST(citas AS INTEGER) DESC
+    LIMIT 3
+""", con)
+```
+
+::: {.callout-warning}
+## SQLite y las mayúsculas con tilde
+`UPPER()` y `LOWER()` de SQLite solo convierten letras ASCII: «información» pasa a «INFORMACIóN». Para normalizar textos en español, hazlo en Python (`str.upper()`) o en R (`toupper()`) **antes** de cargarlos, como en el capítulo 3.
+:::
+
+### Ejercicio 8.1 · Agrupar y contar {.unnumbered}
+
+Cuenta los artículos por revista **sin distinguir mayúsculas** y ordénalos de más a menos.
+
+```{pyodide}
+#| exercise: p8_grupo
+#| setup: true
+import sqlite3
+import pandas as pd
+pub = pd.read_csv("datos/publicaciones.csv", dtype=str)
+con = sqlite3.connect(":memory:")
+pub.to_sql("pub", con, index=False)
+```
+
+```{pyodide}
+#| exercise: p8_grupo
+consulta = """
+    SELECT UPPER(revista) AS revista, COUNT(*) AS n
+    FROM pub
+    GROUP BY ______
+    ORDER BY n DESC
+"""
+con.execute(consulta).fetchall()[0]
+```
+
+::: {.hint exercise="p8_grupo"}
+Hay que agrupar por la misma expresión que se muestra: `UPPER(revista)`.
+:::
+
+::: {.solution exercise="p8_grupo"}
+```python
+consulta = """
+    SELECT UPPER(revista) AS revista, COUNT(*) AS n
+    FROM pub
+    GROUP BY UPPER(revista)
+    ORDER BY n DESC
+"""
+con.execute(consulta).fetchall()[0]
+```
+*Quantitative Science Studies*, con 13 artículos. Si agrupas por `revista` sin más, las variantes en mayúsculas cuentan como revistas distintas.
+:::
+
+```{pyodide}
+#| exercise: p8_grupo
+#| check: true
+ok = tuple(result) == ("QUANTITATIVE SCIENCE STUDIES", 13) if result is not None else False
+feedback = {"correct": True, "message": "Correcto: 13 artículos en QSS."} if ok else {"correct": False, "message": "Agrupa por UPPER(revista)."}
+feedback
+```
+
+## 4. Combinar tablas con JOIN
+
+Creamos una pequeña tabla de **revistas** (de ejemplo, con su ámbito) y la unimos con los artículos. `JOIN … ON` indica qué columnas deben coincidir.
+
+```{pyodide}
+#| autorun: true
+pub["revista_norm"] = pub["revista"].str.upper()           # normalizar en Python
+pub.to_sql("pub", con, index=False, if_exists="replace")
+revistas = pd.DataFrame({
+    "nombre": ["QUANTITATIVE SCIENCE STUDIES", "JOURNAL OF INFORMETRICS", "SCIENTOMETRICS", "PLOS ONE",
+               "REVISTA ESPAÑOLA DE DOCUMENTACIÓN CIENTÍFICA", "EL PROFESIONAL DE LA INFORMACIÓN"],
+    "ambito": ["Internacional"] * 4 + ["España"] * 2})
+revistas.to_sql("revistas", con, index=False, if_exists="replace")
+pd.read_sql("""
+    SELECT r.ambito, COUNT(*) AS articulos, ROUND(AVG(CAST(p.citas AS REAL)), 1) AS citas_medias
+    FROM pub AS p
+    JOIN revistas AS r ON p.revista_norm = r.nombre
+    GROUP BY r.ambito
+""", con)
+```
+
+| Tipo de JOIN | Qué devuelve |
+|---|---|
+| `JOIN` (o `INNER JOIN`) | Solo las filas con coincidencia en las dos tablas |
+| `LEFT JOIN` | Todas las filas de la tabla de la izquierda, con NULL donde no hay coincidencia |
+| `FULL JOIN` | Todas las filas de ambas tablas (SQLite lo admite desde la versión 3.39) |
+
+: Tipos de JOIN más usados {#tbl-p8-join}
+
+::: {.callout-tip}
+## Comprueba siempre cuántas filas se pierden
+Un `JOIN` descarta en silencio las filas sin pareja: una revista mal escrita desaparece del análisis. Compara el número de filas antes y después, o usa `LEFT JOIN` y busca los NULL.
+:::
+
+### Ejercicio 8.2 · Un JOIN {.unnumbered}
+
+Completa la condición de unión para contar artículos por ámbito.
+
+```{pyodide}
+#| exercise: p8_join
+#| setup: true
+import sqlite3
+import pandas as pd
+pub = pd.read_csv("datos/publicaciones.csv", dtype=str)
+pub["revista_norm"] = pub["revista"].str.upper()
+con = sqlite3.connect(":memory:")
+pub.to_sql("pub", con, index=False)
+pd.DataFrame({"nombre": ["QUANTITATIVE SCIENCE STUDIES", "JOURNAL OF INFORMETRICS", "SCIENTOMETRICS", "PLOS ONE",
+                         "REVISTA ESPAÑOLA DE DOCUMENTACIÓN CIENTÍFICA", "EL PROFESIONAL DE LA INFORMACIÓN"],
+              "ambito": ["Internacional"] * 4 + ["España"] * 2}).to_sql("revistas", con, index=False)
+```
+
+```{pyodide}
+#| exercise: p8_join
+con.execute("""
+    SELECT r.ambito, COUNT(*) AS n
+    FROM pub AS p JOIN revistas AS r ON p.revista_norm = ______
+    GROUP BY r.ambito ORDER BY n DESC
+""").fetchall()
+```
+
+::: {.hint exercise="p8_join"}
+La columna de la tabla `revistas` que contiene el nombre es `r.nombre`.
+:::
+
+::: {.solution exercise="p8_join"}
+```python
+con.execute("""
+    SELECT r.ambito, COUNT(*) AS n
+    FROM pub AS p JOIN revistas AS r ON p.revista_norm = r.nombre
+    GROUP BY r.ambito ORDER BY n DESC
+""").fetchall()
+```
+42 artículos en revistas internacionales y 20 en españolas: no se pierde ninguno de los 62.
+:::
+
+```{pyodide}
+#| exercise: p8_join
+#| check: true
+ok = result is not None and [tuple(x) for x in result] == [("Internacional", 42), ("España", 20)]
+feedback = {"correct": True, "message": "Correcto: 42 y 20, sin perder ninguna fila."} if ok else {"correct": False, "message": "La condición es p.revista_norm = r.nombre."}
+feedback
+```
+
+## 5. SQL desde R
+
+En R, el paquete **DBI** con **RSQLite** permite las mismas consultas. En tu ordenador:
+
+```r
+library(DBI)
+con <- dbConnect(RSQLite::SQLite(), "publicaciones.db")
+dbWriteTable(con, "pub", read.csv("datos/publicaciones.csv"))
+dbGetQuery(con, "SELECT anio, COUNT(*) AS n FROM pub GROUP BY anio")
+dbDisconnect(con)
+```
+
+Para bases de datos analíticas grandes (decenas de millones de filas, como los volcados de OpenAlex), **DuckDB** usa el mismo SQL y lee directamente ficheros CSV y Parquet, desde R y desde Python.
+
+## Caso práctico resuelto
+
+::: {.callout-note appearance="simple" icon="false"}
+## De una hoja de cálculo gigante a tres tablas
+Un grupo mantiene una hoja de cálculo con 8000 filas: una por autoría (artículo × autor). El título, la revista y las citas se repiten en cada fila del mismo artículo, y al actualizar las citas siempre quedan filas sin cambiar.
+
+1. **Tablas**: `articulos` (una fila por artículo, con su DOI como clave), `autores` (una fila por persona, con su ORCID) y `autorias` (artículo, autor y orden).
+2. **Carga**: un script de Python lee la hoja, elimina duplicados con `drop_duplicates()` y escribe las tablas en `grupo.db`.
+3. **Consultas**: «artículos por autor y año» o «citas medias por revista» pasan a ser una consulta de cinco líneas.
+4. **Mantenimiento**: las citas se actualizan una sola vez por artículo; el script y la base de datos se versionan juntos (capítulo 1).
+:::
+
+## Ejercicios graduados
+
+**Básico.** ¿Qué principio de los datos ordenados incumple una hoja con una columna por año (`citas_2022`, `citas_2023`, `citas_2024`)?
+
+::: {.webex-solution boton="Ver solución"}
+El primero: el año es una variable y debería ser una columna (`anio`), con las citas en otra. La tabla «larga» tiene una fila por artículo y año.
+:::
+
+**Intermedio.** Escribe la consulta que devuelve el número de artículos por año con al menos 20 citas, ordenado por año.
+
+::: {.webex-solution boton="Ver solución"}
+`SELECT anio, COUNT(*) FROM pub WHERE CAST(citas AS INTEGER) >= 20 GROUP BY anio ORDER BY anio;`. Fíjate en que `WHERE` filtra filas antes de agrupar.
+:::
+
+**Avanzado.** Diseña el esquema de tablas (con claves) para los datos de tu tesis y escribe tres consultas que respondan a preguntas de tu investigación.
+
+::: {.webex-solution boton="Ver solución"}
+Comprueba que cada tabla describe un solo tipo de unidad, que cada una tiene una clave única y que las relaciones muchos a muchos tienen una tabla intermedia (como `autorias`).
+:::
+
+## Actividades
+
+::: {.ordenar #ia-p8-orden titulo="Ordena las cláusulas de una consulta SQL"}
+1. SELECT
+2. FROM
+3. WHERE
+4. GROUP BY
+5. HAVING
+6. ORDER BY
+7. LIMIT
+:::
+
+::: {.clasificar #ia-p8-clausula titulo="¿Qué cláusula necesitas?" categorias="WHERE|GROUP BY|HAVING|ORDER BY|JOIN"}
+- Quedarte solo con los artículos de 2024 → WHERE
+- Contar artículos por revista → GROUP BY
+- Mostrar solo las revistas con más de 10 artículos → HAVING // Filtra grupos, después de agrupar.
+- Listar los artículos de más a menos citados → ORDER BY
+- Añadir a cada artículo el ámbito de su revista → JOIN
+:::
+
+## Reto evaluable {#reto-p8}
+
+::: {.callout-important appearance="simple" icon="false"}
+## Reto del capítulo 8 · Tu base de datos de investigación
+1. Diseña un esquema de al menos dos tablas relacionadas para un conjunto de datos de tu investigación.
+2. Crea la base de datos SQLite con Python o R a partir de tus ficheros.
+3. Escribe cinco consultas (al menos una con GROUP BY y otra con JOIN) y comprueba cuántas filas devuelve cada una.
+4. Guarda el script de carga y las consultas en el repositorio del proyecto.
+
+**Entrega:** con la [plantilla de entrega](plantillas/entrega_reto.qmd). Este reto **no tiene solución en el libro**.
+:::
+
+## Autoevaluación
+
+Responde a todas las preguntas y pulsa **Mostrar respuestas**. No cuenta para la nota.
+
+::: {.webex-check .webex-box}
+1. En los datos ordenados, cada variable es una {{< mcq "fila" "*columna" "tabla" >}}
+2. SQLite necesita un servidor de bases de datos instalado. {{< torf false >}}
+3. Para filtrar filas antes de agrupar se usa {{< fitb "WHERE" ignorecase=true >}}
+4. Para filtrar grupos después de agrupar se usa {{< mcq "WHERE" "*HAVING" "ORDER BY" >}}
+5. `UPPER()` de SQLite convierte correctamente «información» en «INFORMACIÓN». {{< torf false >}}
+6. Un `INNER JOIN` conserva las filas que no tienen pareja en la otra tabla. {{< torf false >}}
+7. La columna que identifica de forma única cada fila de una tabla es su clave {{< fitb "primaria" ignorecase=true >}}
+8. ¿Por qué conviene separar artículos y revistas en dos tablas?
+
+{{< longmcq "Porque SQL no admite tablas con más de cinco columnas" "*Para guardar cada dato una sola vez y evitar incoherencias al actualizarlo" "Porque así ocupa más espacio" >}}
+:::
+
+::: {.webex-solution boton="Ver explicaciones"}
+- Y cada observación, una fila.
+- Es un fichero; no necesita servidor.
+- `WHERE` actúa sobre filas.
+- `HAVING` actúa sobre grupos.
+- Solo convierte letras ASCII; normaliza en Python o R.
+- Para conservarlas se usa `LEFT JOIN`.
+- Por ejemplo, el DOI de un artículo o el ORCID de una persona.
+- Es el tercer principio de los datos ordenados.
+:::

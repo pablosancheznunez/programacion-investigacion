@@ -13,6 +13,9 @@ project:
   - sw.js
   - pyodide
 book:
+  repo-url: https://github.com/pablosancheznunez/programacion-investigacion
+  repo-branch: main
+  repo-actions: [edit, issue, source]
   title: Programación para la investigación
   subtitle: Python, R, ETL, API, paquetes y servidores MCP para trabajar con datos científicos
   author:
@@ -49,6 +52,8 @@ book:
     - 04-api.qmd
     - 05-paquetes.qmd
     - 06-mcp.qmd
+    - 07-visualizacion.qmd
+    - 08-sql.qmd
   appendices:
   - 90-chuleta.qmd
   - 94-laboratorio.qmd
@@ -58,6 +63,7 @@ lang: es
 crossref:
   chapters: false
 filters:
+- ficha.lua
 - webex
 - interactivos
 - glosario.lua
@@ -89,6 +95,7 @@ format:
     include-in-header:
     - laboratorio.html
     include-after-body:
+    - interfaz.html
     - accesibilidad.html
     - progreso.html
 webr:

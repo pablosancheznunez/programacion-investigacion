@@ -241,6 +241,12 @@ La segunda es más corta, más legible y menos propensa a errores. El bucle sigu
 `[4, 6]`: filtra los elementos mayores que 1 y los multiplica por 2.
 :::
 
+**Intermedio.** ¿Qué devuelve `{c: len(c) for c in ['R', 'Python', 'SQL']}`?
+
+::: {.webex-solution boton="Ver solución"}
+Un diccionario con cada palabra y su longitud: `{'R': 1, 'Python': 6, 'SQL': 3}`. Es una comprensión de diccionario, el equivalente a las comprensiones de listas.
+:::
+
 **Avanzado.** Escribe una función que reciba un DataFrame de publicaciones y devuelva, por año, el número de artículos, la mediana de citas y el porcentaje en acceso abierto.
 
 ::: {.webex-solution boton="Ver solución"}

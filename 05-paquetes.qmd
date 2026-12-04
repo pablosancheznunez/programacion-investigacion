@@ -234,6 +234,12 @@ Resultado: un único lugar donde corregir errores, documentación accesible con 
 En `DESCRIPTION`, en el campo `Imports` (lo añade `usethis::use_package()`).
 :::
 
+**Intermedio.** Tu paquete está en la versión 1.4.2. ¿Qué versión publicas si añades una función nueva sin romper las existentes? ¿Y si cambias el nombre de un argumento?
+
+::: {.webex-solution boton="Ver solución"}
+1.5.0 al añadir una función compatible (sube el MINOR y el PATCH vuelve a 0). 2.0.0 si cambias el nombre de un argumento, porque el código de quien lo usa podría dejar de funcionar (sube el MAJOR).
+:::
+
 **Avanzado.** Añade una viñeta (`usethis::use_vignette()`) a tu paquete con un ejemplo completo de uso sobre datos reales.
 
 ::: {.webex-solution boton="Ver solución"}

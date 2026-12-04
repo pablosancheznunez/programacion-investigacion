@@ -4,13 +4,13 @@ engine: markdown
 
 # Guía para el profesorado {#sec-guia}
 
-El libro sirve como manual de un curso de doctorado de unas 24-30 horas (seis sesiones prácticas más trabajo autónomo) o como material de autoaprendizaje. No exige experiencia previa en programación, aunque se aprovecha mejor con nociones básicas de R o de Python.
+El libro sirve como manual de un curso de doctorado de unas 32-40 horas (ocho sesiones prácticas más trabajo autónomo) o como material de autoaprendizaje. No exige experiencia previa en programación, aunque se aprovecha mejor con nociones básicas de R o de Python.
 
 ## Propuesta de evaluación
 
 | Actividad | Peso orientativo |
 |---|---|
-| Retos evaluables (elegir 4 de 6) | 60 % |
+| Retos evaluables (elegir 5 de 8) | 60 % |
 | Proyecto final: repositorio con ETL, API y paquete o servidor MCP, con DOI | 30 % |
 | Autoevaluaciones | 10 % |
 
@@ -48,3 +48,7 @@ python3 herramientas/pdf.py
 quarto render
 python3 herramientas/diapositivas.py
 ```
+
+## Editar y ampliar el libro
+
+Cada página tiene el enlace **Editar esta página** (columna derecha): abre el capítulo en GitHub, donde puedes cambiarlo y guardarlo. La web se actualiza sola en unos 30 minutos. La guía [Cómo editar y ampliar el libro](https://github.com/pablosancheznunez/programacion-investigacion/blob/main/COMO-EDITAR.md) explica dónde está cada cosa y cómo crear actividades nuevas copiando y adaptando ejemplos.

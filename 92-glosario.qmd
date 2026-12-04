@@ -140,3 +140,24 @@ Canal de los mensajes MCP: stdio (local) o HTTP (remoto). → [Capítulo 6](06-m
 
 ### Inyección de instrucciones {#gl-inyeccion}
 Ataque en el que un contenido externo incluye órdenes dirigidas al modelo. → [Capítulo 6](06-mcp.qmd)
+
+### Codificación visual {#gl-codificacion}
+Forma en que un gráfico representa los datos: posición, longitud, ángulo, área o color. → [Capítulo 7](07-visualizacion.qmd)
+
+### Eje truncado {#gl-truncado}
+Eje que no empieza en cero; en un gráfico de barras exagera las diferencias. → [Capítulo 7](07-visualizacion.qmd)
+
+### Gráfico de puntos {#gl-puntos}
+Gráfico que muestra cada observación como un punto, a menudo con la media o la mediana superpuesta. → [Capítulo 7](07-visualizacion.qmd)
+
+### Paleta accesible {#gl-paleta}
+Conjunto de colores que se distinguen con los tipos de daltonismo más comunes y al imprimir en gris, como viridis u Okabe-Ito. → [Capítulo 7](07-visualizacion.qmd)
+
+### Pequeños múltiplos {#gl-multiplos}
+Serie de gráficos iguales, uno por grupo y con los mismos ejes, para comparar patrones. → [Capítulo 7](07-visualizacion.qmd)
+
+### SQL {#gl-sql}
+Lenguaje estándar para consultar y modificar bases de datos relacionales. → [Capítulo 8](08-sql.qmd)
+
+### JOIN {#gl-join}
+Operación de SQL que combina filas de dos tablas cuyas columnas clave coinciden. → [Capítulo 8](08-sql.qmd)

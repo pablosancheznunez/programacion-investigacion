@@ -1,6 +1,6 @@
 # Capítulo 4. Consumir API académicas
 # Programación para la investigación
-# Pablo Sánchez-Núñez (UC3M) · https://doi.org/
+# Pablo Sánchez-Núñez (UC3M) · https://doi.org/10.5281/zenodo.24534442
 # Licencia del código: MIT · Libro: https://pablosancheznunez.com/programacion-investigacion/
 #
 # Script con todo el código del capítulo, para ejecutarlo en RStudio o Positron.

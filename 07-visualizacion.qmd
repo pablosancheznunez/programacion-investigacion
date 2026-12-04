@@ -1,0 +1,318 @@
+---
+engine: markdown
+---
+
+# Capítulo 7. Visualización de datos para la investigación {#sec-cap7}
+
+::: {.callout-note appearance="default"}
+## Objetivos
+- Elegir el tipo de gráfico adecuado para cada pregunta y cada tipo de dato.
+- Construir gráficos legibles y honestos con R y con Python (matplotlib).
+- Mostrar los datos, no solo los resúmenes, y evitar los errores que engañan al lector.
+:::
+
+::: {.callout-note appearance="simple" icon="false"}
+## Glosario del capítulo
+[Codificación visual](92-glosario.qmd#gl-codificacion) · [Eje truncado](92-glosario.qmd#gl-truncado) · [Gráfico de puntos](92-glosario.qmd#gl-puntos) · [Paleta accesible](92-glosario.qmd#gl-paleta) · [Pequeños múltiplos](92-glosario.qmd#gl-multiplos)
+:::
+
+::: {.callout-tip appearance="simple" icon="false"}
+## Descargas
+[Plantilla de entrega del reto (.qmd)](plantillas/entrega_reto.qmd){.btn .btn-outline-primary .btn-sm download="entrega_reto.qmd"}
+:::
+
+## Lectura obligatoria
+
+::: {.lectura}
+Rougier, N. P.; Droettboom, M.; Bourne, P. E. (2014). [Ten simple rules for better figures](https://doi.org/10.1371/journal.pcbi.1003833). *PLOS Computational Biology*, 10(9), e1003833.
+:::
+
+### Lecturas complementarias {.unnumbered}
+
+- @weissgerber2015 — Por qué los gráficos de barras de medias ocultan los datos, y qué usar en su lugar.
+
+## 1. Primero la pregunta, después el gráfico
+
+Un gráfico es una respuesta visual a una pregunta. Antes de abrir R o Python, escribe la pregunta en una frase: el tipo de gráfico se deduce de ella.
+
+| Pregunta | Datos | Gráfico recomendado |
+|---|---|---|
+| ¿Cómo ha cambiado X a lo largo del tiempo? | Una variable numérica y el tiempo | Líneas |
+| ¿Qué categoría es mayor? | Una variable numérica por categoría | Barras horizontales ordenadas, o puntos |
+| ¿Cómo se distribuyen los valores? | Una variable numérica | Histograma o gráfico de densidad |
+| ¿Difieren los grupos? | Una variable numérica por grupo | Puntos individuales con la media o la mediana, cajas |
+| ¿Se relacionan dos variables? | Dos variables numéricas | Dispersión |
+| ¿Cambia la relación entre grupos? | Lo anterior por grupo | Pequeños múltiplos (un panel por grupo) |
+
+: De la pregunta al gráfico {#tbl-p7-graficos}
+
+Las personas comparamos con más precisión **posiciones sobre un eje común** que longitudes, y longitudes mejor que ángulos, áreas o colores. Por eso los gráficos de puntos y de barras suelen funcionar mejor que los circulares para comparar cantidades.
+
+## 2. Gráficos honestos
+
+@weissgerber2015 revisaron artículos de fisiología y encontraron que la mayoría presentaba datos continuos con **gráficos de barras de medias**, que ocultan cuántos datos hay, cómo se distribuyen y si hay valores extremos. Con muestras pequeñas, muestra **cada punto**.
+
+Otros errores frecuentes:
+
+- **Eje truncado en gráficos de barras**: la longitud de la barra representa la cantidad; si el eje no empieza en cero, la diferencia parece mayor (pruébalo en el laboratorio).
+- **Dos ejes verticales** con escalas distintas: permiten sugerir cualquier relación.
+- **Colores que no se distinguen** con daltonismo o al imprimir en gris: usa paletas accesibles (por ejemplo, *viridis* u Okabe-Ito) y no codifiques información solo con el color.
+- **Efectos 3D y sombras**: distorsionan las proporciones y no añaden información.
+
+## Laboratorio: el eje que exagera {#lab-p7-eje}
+
+::: {.laboratorio}
+::: {.laboratorio-etiqueta}
+Laboratorio · se ejecuta en tu navegador
+:::
+
+Dos grupos con medias de 72 y 75. Mueve el inicio del eje vertical y mira cuánto parece crecer la diferencia.
+
+```{ojs}
+//| echo: false
+rango = window.Lab.rango
+viewof y0 = rango("El eje empieza en", [0, 70], {step: 1, value: 0})
+```
+
+```{ojs}
+//| echo: false
+{
+  const a = 72, b = 75, H = 180, top = 80, alto = v => (v - y0) / (top - y0) * H;
+  const factor = (b - y0) / (a - y0);
+  const d = html`<div role="status"></div>`;
+  d.innerHTML = `<svg viewBox="0 0 320 230" width="100%" style="max-width:340px" role="img" aria-label="Barras de 72 y 75 con el eje empezando en ${y0}">
+    <line x1="50" x2="300" y1="200" y2="200" stroke="currentColor" stroke-opacity=".5"/><line x1="50" x2="50" y1="20" y2="200" stroke="currentColor" stroke-opacity=".5"/>
+    <text x="44" y="204" font-size="11" text-anchor="end" fill="currentColor">${y0}</text><text x="44" y="24" font-size="11" text-anchor="end" fill="currentColor">${top}</text>
+    <rect x="90" y="${200 - alto(a)}" width="70" height="${alto(a)}" fill="#8a8984"/><rect x="190" y="${200 - alto(b)}" width="70" height="${alto(b)}" fill="#2a78d6"/>
+    <text x="125" y="220" font-size="12" text-anchor="middle" fill="currentColor">Grupo A (72)</text><text x="225" y="220" font-size="12" text-anchor="middle" fill="currentColor">Grupo B (75)</text></svg>
+    <p>La barra B parece <strong>${factor.toFixed(1).replace(".", ",")} veces</strong> más alta que la A; la diferencia real es del <strong>4 %</strong>.</p>
+    <p class="${y0 === 0 ? "lab-bien" : "lab-mal"}" style="font-weight:600">${y0 === 0 ? "Eje en cero: las longitudes son proporcionales a los valores." : "Eje truncado: en un gráfico de barras, exagera la diferencia. Si necesitas ver diferencias pequeñas, usa puntos o líneas, que no codifican la cantidad con la longitud."}</p>`;
+  return d;
+}
+```
+:::
+
+## 3. Gráficos con R
+
+R base dibuja gráficos legibles con pocas líneas. La clave es **ordenar** las categorías, poner **títulos que digan lo que muestra** el gráfico y etiquetar los ejes con unidades.
+
+```{webr}
+#| autorun: true
+p <- read.csv("datos/publicaciones.csv")
+clave <- toupper(p$revista)                               # unificar mayúsculas:
+canon <- tapply(p$revista, clave, function(x) names(which.max(table(x))))
+p$revista <- canon[clave]                                 # la forma más frecuente de cada revista
+n <- sort(table(p$revista))                               # ordenar de menor a mayor
+op <- par(mar = c(4, 19, 3, 1))                           # margen izquierdo para las etiquetas
+barplot(n, horiz = TRUE, las = 1, col = "#2a78d6", border = NA,
+        main = "Tres revistas reúnen más de la\nmitad de los artículos", cex.main = 0.95,
+        xlab = "Número de artículos")
+par(op)
+```
+
+### Ejercicio 7.1 · Medias por año (R) {.unnumbered}
+
+Calcula la **media de citas por año** con `tapply()` para después dibujarla.
+
+```{webr}
+#| exercise: p7_r
+#| setup: true
+p <- read.csv("datos/publicaciones.csv")
+p$anio <- suppressWarnings(as.integer(as.numeric(p$anio)))
+p <- p[!is.na(p$anio) & !is.na(p$citas), ]
+```
+
+```{webr}
+#| exercise: p7_r
+medias <- tapply(p$citas, p$anio, ______)
+round(medias, 1)
+```
+
+::: {.hint exercise="p7_r"}
+El tercer argumento de `tapply()` es la función que se aplica a cada grupo: `mean`.
+:::
+
+::: {.solution exercise="p7_r"}
+```r
+medias <- tapply(p$citas, p$anio, mean)
+round(medias, 1)
+```
+Ahora puedes dibujarla con `plot(names(medias), medias, type = "b")`. Recuerda que los artículos recientes han tenido menos tiempo para ser citados.
+:::
+
+```{webr}
+#| exercise: p7_r
+#| check: true
+ref <- round(tapply(p$citas, p$anio, mean), 1)
+if (isTRUE(all.equal(as.numeric(.result), as.numeric(ref)))) list(correct = TRUE, message = "Correcto: una media por año.") else
+  list(correct = FALSE, message = "Usa mean como función de tapply().")
+```
+
+## 4. Gráficos con Python (matplotlib)
+
+En matplotlib se trabaja con una **figura** (`fig`) y uno o varios **ejes** (`ax`). Cada elemento del gráfico se ajusta con un método del eje.
+
+```{pyodide}
+#| autorun: true
+import matplotlib.pyplot as plt
+import pandas as pd
+
+p = pd.read_csv("datos/publicaciones.csv", dtype=str)
+p["citas"] = pd.to_numeric(p["citas"], errors="coerce")
+p["anio"] = pd.to_numeric(p["anio"], errors="coerce")
+p = p.dropna(subset=["anio", "citas"])
+
+fig, ax = plt.subplots(figsize=(6, 3.5))
+ax.scatter(p["anio"], p["citas"], alpha=0.6, color="#2a78d6")      # cada artículo, un punto
+medias = p.groupby("anio")["citas"].median()
+ax.plot(medias.index, medias.values, color="#eb6834", marker="o", label="Mediana")
+ax.set_title("Las citas varían mucho entre artículos del mismo año")
+ax.set_ylabel("Citas")
+ax.spines[["top", "right"]].set_visible(False)                     # menos tinta superflua
+ax.legend(frameon=False)
+plt.show()
+```
+
+Fíjate en que el gráfico muestra **cada artículo** y, encima, la mediana: es la recomendación de @weissgerber2015 aplicada a nuestros datos.
+
+### Ejercicio 7.2 · Etiquetar el eje (Python) {.unnumbered}
+
+Al gráfico anterior le falta la etiqueta del eje horizontal. Complétala con el método adecuado.
+
+```{pyodide}
+#| exercise: p7_py
+import matplotlib.pyplot as plt
+fig, ax = plt.subplots()
+ax.plot([2019, 2020, 2021], [12, 15, 14])
+ax.______("Año de publicación")
+ax.get_xlabel()
+```
+
+::: {.hint exercise="p7_py"}
+Los métodos que fijan etiquetas de ejes se llaman `set_xlabel` y `set_ylabel`.
+:::
+
+::: {.solution exercise="p7_py"}
+```python
+import matplotlib.pyplot as plt
+fig, ax = plt.subplots()
+ax.plot([2019, 2020, 2021], [12, 15, 14])
+ax.set_xlabel("Año de publicación")
+ax.get_xlabel()
+```
+:::
+
+```{pyodide}
+#| exercise: p7_py
+#| check: true
+feedback = {"correct": True, "message": "Correcto: el eje horizontal ya tiene etiqueta."} if result == "Año de publicación" else {"correct": False, "message": "Usa ax.set_xlabel(...)."}
+feedback
+```
+
+## 5. Exportar para publicar
+
+- **Formato vectorial** (PDF, SVG) para gráficos de líneas y barras: se amplían sin perder calidad. PNG a 300 ppp para imágenes con muchos puntos.
+- **Tamaño final**: diseña el gráfico al tamaño con que se imprimirá (por ejemplo, 8 cm de ancho para una columna) y comprueba que el texto se lee.
+- **Código y datos con la figura**: guarda el script que la genera; si cambian los datos, se regenera sola (capítulo 1).
+
+```r
+# R
+pdf("figuras/citas_por_revista.pdf", width = 3.5, height = 3)   # pulgadas
+# ... el gráfico ...
+dev.off()
+```
+
+```python
+# Python
+fig.savefig("figuras/citas_por_anio.svg", bbox_inches="tight")
+```
+
+## Caso práctico resuelto
+
+::: {.callout-note appearance="simple" icon="false"}
+## De un gráfico de barras de medias a uno que muestra los datos
+Un artículo compara las citas de artículos en abierto y cerrados con un gráfico de barras de medias con barras de error: 18 frente a 12 citas.
+
+1. **Problema**: no se ve cuántos artículos hay ni que tres artículos en abierto con más de 100 citas elevan la media.
+2. **Cambio**: un gráfico de puntos con todos los artículos de cada grupo (con algo de desplazamiento horizontal para que no se solapen) y la **mediana** marcada con una línea.
+3. **Resultado**: las medianas (9 y 8) son casi iguales; la diferencia de medias se debía a unos pocos artículos muy citados. La conclusión del artículo cambia.
+4. **Lección**: con datos asimétricos y muestras pequeñas, muestra los datos y elige el resumen adecuado (capítulo 2 del libro *Estadística para la investigación*).
+:::
+
+## Ejercicios graduados
+
+**Básico.** ¿Qué gráfico usarías para mostrar cómo ha evolucionado el porcentaje de artículos en abierto entre 2015 y 2025?
+
+::: {.webex-solution boton="Ver solución"}
+Un gráfico de líneas, con el tiempo en el eje horizontal y el porcentaje en el vertical (de 0 a 100 si las diferencias no son mínimas).
+:::
+
+**Intermedio.** Dibuja con R o con Python la distribución de citas de `publicaciones.csv` con un histograma. ¿Es simétrica?
+
+::: {.webex-solution boton="Ver solución"}
+`hist(p$citas)` en R o `ax.hist(p["citas"])` en Python. La distribución es asimétrica a la derecha: muchos artículos con pocas citas y unos pocos con muchas, como es habitual.
+:::
+
+**Avanzado.** Toma una figura de un artículo tuyo y rehazla aplicando las diez reglas de @rougier2014. Compara las dos versiones.
+
+::: {.webex-solution boton="Ver solución"}
+Revisa sobre todo: el mensaje (¿el título lo dice?), el público, los colores accesibles, la tinta superflua y que el texto se lea al tamaño final.
+:::
+
+## Actividades
+
+::: {.clasificar #ia-p7-tipo titulo="¿Qué gráfico usarías?" categorias="Líneas|Barras ordenadas|Histograma|Dispersión|Puntos por grupo"}
+- Evolución anual de las citas de un grupo → Líneas
+- Número de artículos por revista → Barras ordenadas
+- Cómo se distribuye el factor de impacto de 500 revistas → Histograma
+- Relación entre número de autores y citas → Dispersión
+- Citas de 12 artículos en abierto frente a 10 cerrados → Puntos por grupo // Con pocos datos, muestra cada punto.
+:::
+
+::: {.clasificar #ia-p7-honesto titulo="¿Gráfico honesto o engañoso?" categorias="Honesto|Engañoso"}
+- Barras con el eje vertical empezando en 70 → Engañoso
+- Puntos individuales con la mediana de cada grupo → Honesto
+- Gráfico circular en 3D → Engañoso
+- Paleta viridis con etiquetas además del color → Honesto
+- Dos ejes verticales con escalas elegidas para que las líneas se crucen → Engañoso
+:::
+
+## Reto evaluable {#reto-p7}
+
+::: {.callout-important appearance="simple" icon="false"}
+## Reto del capítulo 7 · Tres figuras reproducibles
+1. Con tus datos o con `publicaciones.csv`, formula tres preguntas distintas.
+2. Para cada una, dibuja el gráfico adecuado con R o Python, con un título que enuncie la conclusión.
+3. Guarda el código que genera cada figura y expórtala en un formato adecuado para publicar.
+4. Explica qué error de los del apartado 2 has evitado en cada una.
+
+**Entrega:** con la [plantilla de entrega](plantillas/entrega_reto.qmd). Este reto **no tiene solución en el libro**.
+:::
+
+## Autoevaluación
+
+Responde a todas las preguntas y pulsa **Mostrar respuestas**. No cuenta para la nota.
+
+::: {.webex-check .webex-box}
+1. Antes de elegir un gráfico conviene escribir la {{< fitb "pregunta" ignorecase=true >}} que responde
+2. Las personas comparan con más precisión {{< mcq "ángulos" "áreas" "*posiciones sobre un eje común" >}}
+3. En un gráfico de barras, el eje vertical debería empezar en cero. {{< torf true >}}
+4. Con muestras pequeñas, @weissgerber2015 recomiendan mostrar {{< mcq "solo la media" "*cada punto" "un gráfico circular" >}}
+5. En matplotlib, la etiqueta del eje horizontal se fija con {{< fitb "set_xlabel" "ax.set_xlabel" >}}
+6. Para gráficos de líneas que se van a imprimir, un formato vectorial como PDF o SVG es adecuado. {{< torf true >}}
+7. Codificar información solo con el color es una buena práctica. {{< torf false >}}
+8. ¿Qué gráfico es más adecuado para ver si cambia la relación entre dos variables según el grupo?
+
+{{< longmcq "Un gráfico circular por grupo" "*Pequeños múltiplos: un gráfico de dispersión por grupo con los mismos ejes" "Un gráfico de barras de medias" >}}
+:::
+
+::: {.webex-solution boton="Ver explicaciones"}
+- El tipo de gráfico se deduce de la pregunta.
+- Por eso los puntos y las barras funcionan mejor que los sectores.
+- La longitud representa la cantidad.
+- Las barras de medias ocultan la distribución.
+- Y `set_ylabel` para el vertical.
+- Se amplían sin perder calidad.
+- Muchas personas no distinguen algunos colores, y al imprimir en gris se pierden.
+- Los mismos ejes permiten comparar paneles.
+:::

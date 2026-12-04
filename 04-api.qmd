@@ -297,6 +297,12 @@ Comprobación: el número de registros descargados debe coincidir con `meta.coun
 Para poder reanudar la descarga si falla a mitad, no repetir peticiones y conservar los datos brutos tal como llegaron.
 :::
 
+**Intermedio.** ¿Qué código de estado HTTP indica que has superado el límite de peticiones de una API, y qué debe hacer tu código?
+
+::: {.webex-solution boton="Ver solución"}
+El 429 (*Too Many Requests*). El código debe esperar (si la respuesta trae la cabecera `Retry-After`, el tiempo que indique) y reintentar, con esperas crecientes si se repite, en lugar de fallar o seguir enviando peticiones.
+:::
+
 **Avanzado.** Escribe la función de descarga con cursor en R con httr2, guardando cada página y registrando el número total de resultados.
 
 ::: {.webex-solution boton="Ver solución"}

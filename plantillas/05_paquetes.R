@@ -1,6 +1,6 @@
 # Capítulo 5. Crear paquetes de R y de Python
 # Programación para la investigación
-# Pablo Sánchez-Núñez (UC3M) · https://doi.org/
+# Pablo Sánchez-Núñez (UC3M) · https://doi.org/10.5281/zenodo.24534442
 # Licencia del código: MIT · Libro: https://pablosancheznunez.com/programacion-investigacion/
 #
 # Script con todo el código del capítulo, para ejecutarlo en RStudio o Positron.
