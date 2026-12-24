@@ -47,7 +47,7 @@ try:
             salidas = pg.eval_on_selector_all(".cell-output-container", "els => els.map(e => e.innerText)")
             vacias = sum(1 for s in salidas if not s.strip())
             errs_r = [s[:250] for s in salidas if re.search(r"Error|Warning|Aviso", s)]
-            print(f"\n=== {html}: bloqueadas CDN: {len(externas)}");print(f"=== {html}: {len(salidas)} contenedores ({vacias} vacíos); errores/avisos en autorun: {len(errs_r)}; JS: {errores[:3]}")
+            print(f"\n=== {html}: bloqueadas CDN: {len(externas)} {externas[:3]}");print(f"=== {html}: {len(salidas)} contenedores ({vacias} vacíos); errores/avisos en autorun: {len(errs_r)}; JS: {errores[:3]}")
             for e in errs_r: print("   R>", e.replace("\n", " | "))
             for ej, codigo in soluciones(qmd).items():
                 cid = pg.evaluate(JS_LOCALIZA, ej)

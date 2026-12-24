@@ -1,0 +1,371 @@
+---
+engine: markdown
+---
+
+# Capítulo 10. Reproducibilidad computacional {#sec-cap10}
+
+::: {.callout-note appearance="default"}
+## Objetivos
+- Distinguir reproducibilidad, replicabilidad y robustez, y explicar por qué un análisis deja de ejecutarse con el tiempo.
+- Organizar un proyecto para que otra persona (o tú dentro de dos años) obtenga los mismos resultados: estructura, entornos, semillas y verificación de datos.
+- Elegir el nivel de reproducibilidad adecuado: desde un *script* limpio hasta un manuscrito Quarto con entorno bloqueado y contenedor.
+:::
+
+::: {.callout-note appearance="simple" icon="false"}
+## Glosario del capítulo
+[Reproducibilidad](92-glosario.qmd#gl-reproducibilidad) · [Entorno bloqueado](92-glosario.qmd#gl-lock) · [Suma de verificación](92-glosario.qmd#gl-hash) · [Contenedor](92-glosario.qmd#gl-contenedor) · [Manuscrito ejecutable](92-glosario.qmd#gl-manuscrito)
+:::
+
+::: {.callout-tip appearance="simple" icon="false"}
+## Descargas
+[Plantilla de entrega del reto (.qmd)](plantillas/entrega_reto.qmd){.btn .btn-outline-primary .btn-sm download="entrega_reto.qmd"}
+:::
+
+## Lectura obligatoria
+
+::: {.lectura}
+Sandve, G. K.; Nekrutenko, A.; Taylor, J.; Hovig, E. (2013). [Ten simple rules for reproducible computational research](https://doi.org/10.1371/journal.pcbi.1003285). *PLoS Computational Biology*, 9(10), e1003285.
+:::
+
+### Lecturas complementarias {.unnumbered}
+
+- @wilson2017 — Prácticas «suficientemente buenas» para quien no es informático: datos, código, colaboración y organización.
+- @boettiger2015 — Qué resuelven los contenedores Docker en la investigación y qué no.
+
+## 1. Tres palabras que se confunden
+
+| Término | Mismos datos | Mismo análisis | Pregunta |
+|---|---|---|---|
+| **Reproducibilidad** | Sí | Sí | ¿Obtengo los mismos números ejecutando tu código con tus datos? |
+| **Robustez** | Sí | No | ¿Se mantiene la conclusión con otros análisis razonables? |
+| **Replicabilidad** | No | Sí | ¿Se repite el resultado con datos nuevos? |
+
+: Reproducibilidad, robustez y replicabilidad {#tbl-p10-terminos}
+
+La reproducibilidad computacional es el **mínimo**: si ni siquiera tú puedes volver a obtener una cifra de tu artículo, no tiene sentido preguntar si se replica. Y falla con mucha más frecuencia de lo que parece, por causas mundanas:
+
+```{dot}
+//| label: fig-p10-causas
+//| fig-cap: "Por qué un análisis deja de reproducirse, y qué lo evita."
+//| fig-alt: "Cuatro causas a la izquierda, cada una con su remedio a la derecha: pasos manuales, remedio script de principio a fin; rutas absolutas, remedio proyecto con rutas relativas; versiones de paquetes que cambian, remedio entorno bloqueado; datos que cambian o se corrompen, remedio datos brutos de solo lectura con suma de verificación; azar sin semilla, remedio fijar la semilla."
+digraph {
+  bgcolor="white"; pad=0.2; rankdir=LR;
+  node [shape=box, style="rounded,filled", fontname="Helvetica", fontsize=11, color="#1a4d8f"];
+  edge [color="#45433f"];
+  node [fillcolor="#fdecea"]; c1 [label="Pasos a mano\n(copiar, pegar, filtrar en Excel)"]; c2 [label="Rutas absolutas\nC:/Users/yo/…"]; c3 [label="Paquetes que\ncambian de versión"]; c4 [label="Datos que cambian\no se corrompen"]; c5 [label="Azar sin semilla"];
+  node [fillcolor="#eaf6ef"]; r1 [label="Script de principio a fin"]; r2 [label="Proyecto con rutas relativas"]; r3 [label="Entorno bloqueado\n(renv, venv, uv)"]; r4 [label="Datos brutos de solo lectura\n+ suma de verificación"]; r5 [label="set.seed() / default_rng()"];
+  c1 -> r1; c2 -> r2; c3 -> r3; c4 -> r4; c5 -> r5;
+}
+```
+
+## 2. Un proyecto que se entiende solo
+
+La primera regla de @sandve2013 es **registrar cómo se obtuvo cada resultado**. En la práctica, eso empieza por una estructura de carpetas previsible, como la que proponen @wilson2017 y @marwick2018:
+
+```
+mi-proyecto/
+├── README.md            # qué es, cómo ejecutarlo, licencia, cómo citarlo
+├── datos/
+│   ├── brutos/          # tal como llegaron; nunca se editan
+│   └── procesados/      # generados por el código; se pueden borrar
+├── codigo/
+│   ├── 01_limpiar.R
+│   └── 02_analizar.R
+├── resultados/          # figuras y tablas, generadas por el código
+├── manuscrito.qmd       # el artículo, que ejecuta el análisis
+├── renv.lock            # versiones exactas de los paquetes de R
+└── CITATION.cff         # metadatos para citar el proyecto (Zenodo)
+```
+
+Tres normas sencillas: los **datos brutos no se tocan** (todo cambio se hace con código); todo lo que está en `procesados/` y `resultados/` se puede **regenerar** ejecutando el código; y las rutas son **relativas** a la carpeta del proyecto (`datos/brutos/encuesta.csv`, nunca `C:/Users/…`).
+
+### Verificar que los datos son los mismos
+
+Una **suma de verificación** (*hash*), como SHA-256, es una huella del contenido de un archivo: si cambia un solo byte, cambia la huella. Publicarla junto a los datos permite a cualquiera comprobar que trabaja con el mismo archivo. Zenodo, por ejemplo, muestra la suma MD5 de cada archivo depositado.
+
+```{pyodide}
+#| autorun: true
+import hashlib
+def huella(ruta):
+    with open(ruta, "rb") as f:
+        return hashlib.sha256(f.read()).hexdigest()
+
+print(huella("datos/resumenes.csv"))
+print(hashlib.sha256(b"Hola").hexdigest()[:16], "frente a", hashlib.sha256(b"hola").hexdigest()[:16])
+```
+
+### Ejercicio 10.1 · Huella de los datos {.unnumbered}
+
+Calcula la huella SHA-256 de `datos/publicaciones.csv` y comprueba si coincide con la publicada: empieza por `e57c5c94`.
+
+```{pyodide}
+#| exercise: p10_hash
+#| setup: true
+import hashlib
+```
+
+```{pyodide}
+#| exercise: p10_hash
+with open("datos/publicaciones.csv", "rb") as f:
+    h = hashlib.______(f.read()).hexdigest()
+h[:8]
+```
+
+::: {.hint exercise="p10_hash"}
+La función de `hashlib` se llama como el algoritmo, en minúsculas: `sha256`.
+:::
+
+::: {.solution exercise="p10_hash"}
+```python
+with open("datos/publicaciones.csv", "rb") as f:
+    h = hashlib.sha256(f.read()).hexdigest()
+h[:8]
+```
+`e57c5c94`: el archivo es exactamente el publicado. En R, `digest::digest("datos/publicaciones.csv", algo = "sha256", file = TRUE)` da la misma huella.
+:::
+
+```{pyodide}
+#| exercise: p10_hash
+#| check: true
+ok = result == "e57c5c94"
+feedback = {"correct": True, "message": "Correcto: coincide con la huella publicada."} if ok else {"correct": False, "message": "Usa hashlib.sha256 sobre los bytes del archivo."}
+feedback
+```
+
+## 3. Entornos: las versiones importan
+
+Un análisis que hoy funciona puede fallar dentro de un año porque un paquete cambió una función o el valor por defecto de un argumento. La solución es **registrar las versiones exactas** de lo que usas y poder reinstalarlas:
+
+| Lenguaje | Herramienta | Archivo que se comparte | Para restaurar |
+|---|---|---|---|
+| R | **renv** | `renv.lock` | `renv::restore()` |
+| Python | **venv** + pip | `requirements.txt` (con versiones fijas) | `pip install -r requirements.txt` |
+| Python | **uv** | `pyproject.toml` + `uv.lock` | `uv sync` |
+| Cualquiera | **Docker** | `Dockerfile` | `docker build` |
+
+: Herramientas para fijar el entorno {#tbl-p10-entornos}
+
+En R, el flujo con **renv** es: `renv::init()` al empezar el proyecto; `renv::snapshot()` cada vez que instalas o actualizas paquetes; y quien reciba el proyecto ejecuta `renv::restore()`. El archivo `renv.lock` es un JSON que se puede leer:
+
+```{pyodide}
+#| autorun: true
+import json
+lock = json.loads("""{
+  "R": {"Version": "4.5.2"},
+  "Packages": {
+    "jsonlite": {"Package": "jsonlite", "Version": "2.0.0", "Source": "Repository"},
+    "dplyr":    {"Package": "dplyr",    "Version": "1.1.4", "Source": "Repository"},
+    "ggplot2":  {"Package": "ggplot2",  "Version": "4.0.1", "Source": "Repository"}
+  }
+}""")
+print("R", lock["R"]["Version"])
+for nombre, p in lock["Packages"].items():
+    print(f"{nombre:10} {p['Version']}")
+```
+
+### Ejercicio 10.2 · Leer un archivo de bloqueo {.unnumbered}
+
+Extrae del `renv.lock` la versión de **dplyr**.
+
+```{pyodide}
+#| exercise: p10_lock
+#| setup: true
+import json
+lock = json.loads('{"R": {"Version": "4.5.2"}, "Packages": {"jsonlite": {"Version": "2.0.0"}, "dplyr": {"Version": "1.1.4"}, "ggplot2": {"Version": "4.0.1"}}}')
+```
+
+```{pyodide}
+#| exercise: p10_lock
+lock["Packages"]["______"]["Version"]
+```
+
+::: {.hint exercise="p10_lock"}
+La clave del paquete es su nombre: `"dplyr"`.
+:::
+
+::: {.solution exercise="p10_lock"}
+```python
+lock["Packages"]["dplyr"]["Version"]
+```
+1.1.4. Es el tipo de comprobación que se puede automatizar para avisar si alguien analiza con versiones distintas.
+:::
+
+```{pyodide}
+#| exercise: p10_lock
+#| check: true
+ok = result == "1.1.4"
+feedback = {"correct": True, "message": "Correcto: dplyr 1.1.4."} if ok else {"correct": False, "message": "Accede a lock['Packages']['dplyr']['Version']."}
+feedback
+```
+
+## 4. El azar, bajo control
+
+*Bootstrap*, permutaciones, simulaciones, divisiones en entrenamiento y prueba, muestreos: todos usan números aleatorios. Sin **semilla**, cada ejecución da un resultado ligeramente distinto y nadie puede comprobar tus cifras exactas.
+
+```{webr}
+#| autorun: true
+set.seed(2026); a <- mean(sample(1:100, 10))
+set.seed(2026); b <- mean(sample(1:100, 10))
+c(a = a, b = b, iguales = identical(a, b))
+```
+
+En Python, el equivalente moderno es `rng = numpy.random.default_rng(2026)`. Dos advertencias: la semilla hace reproducible el resultado **en la misma versión** del software (R cambió su algoritmo de muestreo en la versión 3.6.0), y elegir la semilla que da el «mejor» resultado es una forma de *p-hacking*. Fíjala al principio y no la cambies.
+
+## 5. El manuscrito que se ejecuta
+
+El paso más útil para un artículo es que **las cifras del texto salgan del código**, no de copiar y pegar. Un **manuscrito Quarto** (el mismo sistema con el que está hecho este libro) mezcla texto y código; al compilarlo, las tablas, las figuras y los números se recalculan:
+
+````markdown
+---
+title: "Ventaja de citación del acceso abierto"
+format: docx
+---
+
+```{r}
+#| include: false
+a <- read.csv("datos/brutos/articulos.csv")
+m <- glm(citas ~ abierto + autores, data = a, family = quasipoisson)
+irr <- round(exp(coef(m))["abiertosi"], 2)
+```
+
+Los artículos en abierto recibieron `r irr` veces las citas esperadas de los cerrados.
+````
+
+Quarto también tiene un tipo de proyecto `manuscript` que publica a la vez el artículo en HTML y PDF y los cuadernos con el análisis, enlazados entre sí. Si la revista exige Word, `format: docx` lo genera desde el mismo archivo.
+
+### Contenedores, cuando hace falta
+
+Un **contenedor** (Docker, Apptainer) empaqueta el sistema operativo, el lenguaje, los paquetes y el código. Es la solución más completa (@boettiger2015), pero también la más costosa de mantener. Para la mayoría de los trabajos basta con un entorno bloqueado y un buen README; el contenedor merece la pena con dependencias del sistema difíciles de instalar o análisis que deben ejecutarse exactamente igual durante años. Servicios como **Binder** o **Code Ocean** levantan un entorno ejecutable a partir de un repositorio.
+
+## Laboratorio: ¿cómo de reproducible es tu proyecto? {#lab-p10-lista}
+
+::: {.laboratorio}
+::: {.laboratorio-etiqueta}
+Laboratorio · cálculo en tu navegador
+:::
+
+Marca lo que ya cumple tu proyecto (o el último artículo que publicaste). El resultado es orientativo: sirve para decidir el siguiente paso.
+
+```{ojs}
+//| echo: false
+{
+  const practicas = [
+    "Todo el análisis se ejecuta con código, sin pasos manuales",
+    "Los datos brutos están separados y no se editan",
+    "Las rutas son relativas a la carpeta del proyecto",
+    "Hay un README que explica cómo ejecutarlo",
+    "Las versiones de los paquetes están registradas (renv.lock, uv.lock…)",
+    "Los procesos aleatorios tienen semilla fija",
+    "Las cifras del artículo salen del código (manuscrito Quarto)",
+    "El código y los datos están depositados con DOI y licencia",
+    "Otra persona ha ejecutado el proyecto desde cero"
+  ];
+  const caja = html`<div></div>`;
+  const fs = document.createElement("fieldset");
+  fs.innerHTML = `<legend>Prácticas que cumple tu proyecto</legend>` + practicas.map((p, i) =>
+    `<div class="form-check"><input class="form-check-input" type="checkbox" id="rp-${i}"><label class="form-check-label" style="margin-left:.4rem" for="rp-${i}">${p}</label></div>`).join("");
+  const out = document.createElement("div"); out.setAttribute("role", "status");
+  const pinta = () => {
+    const marcadas = practicas.filter((p, i) => fs.querySelector(`#rp-${i}`).checked), n = marcadas.length;
+    const faltan = practicas.filter(p => !marcadas.includes(p));
+    const nivel = n >= 8 ? ["lab-bien", "Muy reproducible"] : n >= 5 ? ["lab-medio", "Bien encaminado"] : ["lab-mal", "Difícil de reproducir"];
+    out.innerHTML = `<p class="${nivel[0]}"><strong>${n} de ${practicas.length}</strong> · ${nivel[1]}</p>` +
+      (faltan.length ? `<p>Siguiente paso recomendado: <strong>${faltan[0].charAt(0).toLowerCase() + faltan[0].slice(1)}</strong>.</p>`
+                     : `<p>Enhorabuena: pide a un colega que lo reproduzca de nuevo antes de publicar.</p>`);
+  };
+  fs.addEventListener("change", pinta); pinta();
+  caja.append(fs, out);
+  return caja;
+}
+```
+:::
+
+## Caso práctico resuelto
+
+::: {.callout-note appearance="simple" icon="false"}
+## Preparar un artículo para depositarlo
+Una investigadora va a enviar un artículo bibliométrico y quiere depositar el material.
+
+1. **Limpieza**: reúne los *scripts* sueltos en `codigo/01_descargar.R`, `02_limpiar.R` y `03_analizar.R`, y comprueba que se ejecutan en orden en una sesión limpia (*Session › Restart R*).
+2. **Datos**: guarda la descarga de OpenAlex con su fecha en `datos/brutos/` y calcula su SHA-256; como la API cambia, el análisis se hace siempre sobre ese archivo.
+3. **Entorno**: `renv::init()` y `renv::snapshot()`.
+4. **Manuscrito**: pasa las tablas y las cifras clave a un `manuscrito.qmd`.
+5. **Prueba de fuego**: un compañero clona el repositorio, ejecuta `renv::restore()` y compila el manuscrito. Aparecen dos problemas (una ruta absoluta y un paquete sin registrar) que se corrigen.
+6. **Depósito**: versión en GitHub conectada a Zenodo (DOI), licencia MIT para el código y CC BY 4.0 para los datos, y el DOI citado en la declaración de disponibilidad del artículo.
+:::
+
+## Ejercicios graduados
+
+**Básico.** Busca en uno de tus *scripts* rutas absolutas y sustitúyelas por rutas relativas a la carpeta del proyecto.
+
+::: {.webex-solution boton="Ver solución"}
+En R, trabaja dentro de un proyecto de RStudio (o usa `here::here("datos", "brutos", "archivo.csv")`). Evita `setwd()` con rutas de tu ordenador: en otro equipo falla.
+:::
+
+**Intermedio.** Crea un `requirements.txt` con versiones fijas para un proyecto de Python a partir de un entorno virtual.
+
+::: {.webex-solution boton="Ver solución"}
+`python -m venv .venv`, actívalo, instala los paquetes y ejecuta `pip freeze > requirements.txt`. Quien reciba el proyecto crea su propio entorno y ejecuta `pip install -r requirements.txt`. Con **uv**, `uv init`, `uv add pandas` y comparte `pyproject.toml` y `uv.lock`.
+:::
+
+**Avanzado.** Convierte el análisis de uno de tus retos anteriores en un manuscrito Quarto en el que **ninguna cifra** del texto esté escrita a mano.
+
+::: {.webex-solution boton="Ver solución"}
+Calcula los valores en un bloque de código oculto (`#| include: false`) e insértalos en el texto con código en línea (`` `r valor` `` en R, `` `{python} valor` `` en Python). Prueba a cambiar un dato bruto y recompila: todas las cifras deben actualizarse.
+:::
+
+## Actividades
+
+::: {.clasificar #ia-p10-termino titulo="¿Reproducibilidad, robustez o replicabilidad?" categorias="Reproducibilidad|Robustez|Replicabilidad"}
+- Ejecutar el código de un artículo con sus datos y obtener las mismas tablas → Reproducibilidad
+- Repetir el experimento con una muestra nueva → Replicabilidad
+- Comprobar si la conclusión se mantiene con otro modelo estadístico razonable → Robustez
+- Recompilar un manuscrito Quarto dos años después y obtener las mismas cifras → Reproducibilidad
+:::
+
+::: {.clasificar #ia-p10-remedio titulo="¿Qué lo soluciona?" categorias="Entorno bloqueado|Semilla|Suma de verificación|Rutas relativas"}
+- El código falla en otro ordenador porque busca C:/Users/ana/datos.csv → Rutas relativas
+- El bootstrap da un intervalo distinto en cada ejecución → Semilla
+- Una función de un paquete cambió su valor por defecto en la última versión → Entorno bloqueado
+- No sabes si el CSV que te enviaron es el mismo que usó el autor → Suma de verificación
+:::
+
+## Reto evaluable {#reto-p10}
+
+::: {.callout-important appearance="simple" icon="false"}
+## Reto del capítulo 10 · Un proyecto reproducible
+1. Elige un análisis tuyo (o uno de los retos del libro) y organízalo con la estructura de la sección 2.
+2. Registra el entorno (renv, venv o uv), fija las semillas y calcula la huella de los datos brutos.
+3. Escribe un README con las instrucciones para ejecutarlo.
+4. Pide a otra persona que lo ejecute desde cero en su ordenador y documenta los problemas que aparezcan y cómo los resolviste.
+
+**Entrega:** con la [plantilla de entrega](plantillas/entrega_reto.qmd). Este reto **no tiene solución en el libro**.
+:::
+
+## Autoevaluación
+
+Responde a todas las preguntas y pulsa **Mostrar respuestas**. No cuenta para la nota.
+
+::: {.webex-check .webex-box}
+1. Obtener los mismos resultados con los mismos datos y el mismo código es {{< mcq "replicabilidad" "*reproducibilidad" "robustez" >}}
+2. Los datos brutos se pueden corregir a mano si el error es pequeño. {{< torf false >}}
+3. En R, el archivo que registra las versiones exactas de los paquetes con renv es {{< fitb "renv.lock" ignorecase=true >}}
+4. Para restaurar ese entorno en otro ordenador se ejecuta `renv::` {{< fitb "restore()" "restore" >}}
+5. Si cambia un byte de un archivo, su huella SHA-256 {{< mcq "no cambia" "*cambia por completo" "cambia un poco" >}}
+6. Fijar la semilla garantiza el mismo resultado con cualquier versión de R. {{< torf false >}}
+7. Un contenedor es imprescindible en todo proyecto reproducible. {{< torf false >}}
+8. ¿Qué ventaja tiene un manuscrito Quarto frente a copiar las cifras al procesador de textos?
+
+{{< longmcq "Que el artículo queda más bonito" "*Que las cifras se recalculan desde los datos y no hay errores de transcripción" "Que no hace falta compartir los datos" >}}
+:::
+
+::: {.webex-solution boton="Ver explicaciones"}
+- La replicabilidad usa datos nuevos.
+- Todo cambio, con código.
+- Un JSON con las versiones.
+- Reinstala esas versiones.
+- Por eso sirve para verificar archivos.
+- Los algoritmos de números aleatorios pueden cambiar entre versiones.
+- Basta muchas veces con un entorno bloqueado y un buen README.
+- Las cifras salen del código.
+:::

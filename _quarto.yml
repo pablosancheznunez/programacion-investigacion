@@ -54,6 +54,8 @@ book:
     - 06-mcp.qmd
     - 07-visualizacion.qmd
     - 08-sql.qmd
+    - 09-textos.qmd
+    - 10-reproducibilidad.qmd
   appendices:
   - 90-chuleta.qmd
   - 94-laboratorio.qmd

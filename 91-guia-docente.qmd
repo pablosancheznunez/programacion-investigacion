@@ -4,13 +4,13 @@ engine: markdown
 
 # Guía para el profesorado {#sec-guia}
 
-El libro sirve como manual de un curso de doctorado de unas 32-40 horas (ocho sesiones prácticas más trabajo autónomo) o como material de autoaprendizaje. No exige experiencia previa en programación, aunque se aprovecha mejor con nociones básicas de R o de Python.
+El libro sirve como manual de un curso de doctorado de unas 40-50 horas (diez sesiones prácticas más trabajo autónomo) o como material de autoaprendizaje. No exige experiencia previa en programación, aunque se aprovecha mejor con nociones básicas de R o de Python.
 
 ## Propuesta de evaluación
 
 | Actividad | Peso orientativo |
 |---|---|
-| Retos evaluables (elegir 5 de 8) | 60 % |
+| Retos evaluables (elegir 6 de 10) | 60 % |
 | Proyecto final: repositorio con ETL, API y paquete o servidor MCP, con DOI | 30 % |
 | Autoevaluaciones | 10 % |
 
@@ -22,7 +22,7 @@ Los ejercicios de Python usan **Pyodide** y los de R **webR**, alojados en el pr
 
 ## Laboratorios y actividades
 
-Laboratorios: generador de `.gitignore`, probador de expresiones regulares para DOI, consulta en directo a OpenAlex y servidor MCP simulado con llamada real a Crossref. Escenario: inyección de instrucciones en un servidor MCP. En el PDF y el EPUB, las actividades aparecen en papel con su solución.
+Laboratorios: generador de `.gitignore`, probador de expresiones regulares para DOI, consulta en directo a OpenAlex y servidor MCP simulado con llamada real a Crossref, calculadora de TF-IDF y lista de comprobación de reproducibilidad. Escenario: inyección de instrucciones en un servidor MCP. En el PDF y el EPUB, las actividades aparecen en papel con su solución.
 
 ## Recomendaciones
 
@@ -34,7 +34,7 @@ Laboratorios: generador de `.gitignore`, probador de expresiones regulares para 
 
 Las preguntas están exportadas a **Moodle XML** (*Banco de preguntas → Importar → Formato Moodle XML*); cada pregunta conserva su explicación como retroalimentación general.
 
-**Descarga el banco de preguntas:** [todo el libro](moodle/autoevaluacion_todo.xml) · por capítulo: [01](moodle/autoevaluacion_01_flujo.xml) · [02](moodle/autoevaluacion_02_python.xml) · [03](moodle/autoevaluacion_03_etl.xml) · [04](moodle/autoevaluacion_04_api.xml) · [05](moodle/autoevaluacion_05_paquetes.xml) · [06](moodle/autoevaluacion_06_mcp.xml)
+**Descarga el banco de preguntas:** [todo el libro](moodle/autoevaluacion_todo.xml) · por capítulo: [01](moodle/autoevaluacion_01_flujo.xml) · [02](moodle/autoevaluacion_02_python.xml) · [03](moodle/autoevaluacion_03_etl.xml) · [04](moodle/autoevaluacion_04_api.xml) · [05](moodle/autoevaluacion_05_paquetes.xml) · [06](moodle/autoevaluacion_06_mcp.xml) · [07](moodle/autoevaluacion_07_visualizacion.xml) · [08](moodle/autoevaluacion_08_sql.xml) · [09](moodle/autoevaluacion_09_textos.xml) · [10](moodle/autoevaluacion_10_reproducibilidad.xml)
 
  Las diapositivas de cada capítulo están en [diapositivas/](diapositivas/index.html){target="_blank"}.
 

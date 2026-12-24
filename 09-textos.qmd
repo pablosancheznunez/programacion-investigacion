@@ -1,0 +1,369 @@
+---
+engine: markdown
+---
+
+# Capítulo 9. Análisis de textos: de los resúmenes a los datos {#sec-cap9}
+
+::: {.callout-note appearance="default"}
+## Objetivos
+- Convertir un conjunto de textos en una tabla de palabras: tokenizar, normalizar y eliminar palabras vacías.
+- Calcular frecuencias, bigramas y TF-IDF para encontrar las palabras que caracterizan a cada grupo de documentos.
+- Reconocer los límites del análisis automático de textos y validar sus resultados con la lectura.
+:::
+
+::: {.callout-note appearance="simple" icon="false"}
+## Glosario del capítulo
+[Corpus](92-glosario.qmd#gl-corpus) · [Token](92-glosario.qmd#gl-token) · [Palabras vacías](92-glosario.qmd#gl-vacias) · [N-grama](92-glosario.qmd#gl-ngrama) · [TF-IDF](92-glosario.qmd#gl-tfidf)
+:::
+
+::: {.callout-tip appearance="simple" icon="false"}
+## Descargas
+[Plantilla de entrega del reto (.qmd)](plantillas/entrega_reto.qmd){.btn .btn-outline-primary .btn-sm download="entrega_reto.qmd"} [Resúmenes de ejemplo (.csv)](datos/resumenes.csv){.btn .btn-outline-primary .btn-sm download="resumenes.csv"}
+:::
+
+## Lectura obligatoria
+
+::: {.lectura}
+Grimmer, J.; Stewart, B. M. (2013). [Text as data: The promise and pitfalls of automatic content analysis methods for political texts](https://doi.org/10.1093/pan/mps028). *Political Analysis*, 21(3), 267-297.
+:::
+
+### Lecturas complementarias {.unnumbered}
+
+- Silge, J.; Robinson, D. (2017). [*Text Mining with R: A Tidy Approach*](https://www.tidytextmining.com/). O'Reilly. Libro abierto: el enfoque *tidy* del análisis de textos en R, con TF-IDF y n-gramas.
+
+## 1. Textos como datos
+
+Títulos, resúmenes, palabras clave, políticas editoriales, informes de evaluación, respuestas abiertas: buena parte de la información que manejamos en metaciencia y documentación es **texto**. El análisis automático no sustituye a la lectura, pero permite **describir** colecciones demasiado grandes para leerlas enteras, **comparar** grupos de documentos y **encontrar** qué leer con detalle.
+
+@grimmer2013 resumen la actitud adecuada en cuatro principios: todos los modelos de lenguaje son incorrectos, pero algunos son útiles; los métodos automáticos **ayudan** a los humanos, no los sustituyen; no hay un método mejor para todo; y hay que **validar, validar, validar**.
+
+```{dot}
+//| label: fig-p9-flujo
+//| fig-cap: "Del texto a los datos: el flujo básico de un análisis de textos."
+//| fig-alt: "Flujo de izquierda a derecha: corpus de textos, tokenizar y normalizar, eliminar palabras vacías, contar (frecuencias, n-gramas, TF-IDF), y validar leyendo ejemplos, con una flecha que vuelve a la normalización."
+digraph {
+  bgcolor="white"; pad=0.2; rankdir=LR;
+  node [shape=box, style="rounded,filled", fillcolor="#eef3fb", color="#1a4d8f", fontname="Helvetica", fontsize=11];
+  edge [color="#45433f", fontname="Helvetica", fontsize=10];
+  a [label="Corpus\n(45 resúmenes)"]; b [label="Tokenizar\ny normalizar"]; c [label="Quitar palabras\nvacías"]; d [label="Contar\nfrecuencias · n-gramas · TF-IDF"]; e [label="Validar\nleyendo ejemplos", fillcolor="#fff7e0"];
+  a -> b -> c -> d -> e; e -> b [label="ajustar", style=dashed];
+}
+```
+
+Trabajaremos con `datos/resumenes.csv`: 45 resúmenes **ficticios** de artículos sobre tres temas (acceso abierto, IA generativa y evaluación de la investigación), escritos para este libro.
+
+```{pyodide}
+#| autorun: true
+import pandas as pd
+r = pd.read_csv("datos/resumenes.csv")
+print(r["tema"].value_counts())
+print(r.loc[0, "resumen"])
+```
+
+## 2. Tokenizar y normalizar
+
+**Tokenizar** es partir el texto en unidades (*tokens*), normalmente palabras. Antes conviene **normalizar**: pasar a minúsculas y decidir qué hacer con la puntuación, los números y las tildes. Una expresión regular sencilla basta para el español:
+
+```{pyodide}
+#| autorun: true
+import re
+def tokens(texto):
+    return re.findall(r"[a-záéíóúüñ]+", texto.lower())
+
+t = tokens(r.loc[0, "resumen"])
+print(len(t), t[:15])
+```
+
+### Palabras vacías
+
+Las palabras más frecuentes de cualquier texto en español son «de», «la», «que», «el», «en»: **palabras vacías** (*stopwords*) que no dicen nada del contenido. Se eliminan con una lista. Las listas genéricas (como las de los paquetes **stopwords** en R o **NLTK** en Python) son un punto de partida: en cada proyecto se añaden palabras propias del género, como «además», «proponemos» o «estudio» en resúmenes científicos.
+
+```{pyodide}
+#| autorun: true
+from collections import Counter
+VACIAS = set("""a al algo ante como con contra cómo de del desde donde durante e el ella en entre era es esa ese eso
+esta este esto fue ha hay la las le lo los más mediante muy no o os para pero poco pocas pocos por que qué se ser si sin
+sobre su sus también un una uno unos y ya además antes sigue siendo deberían debe forma parte""".split())
+
+r["tok"] = r["resumen"].map(lambda x: [w for w in tokens(x) if w not in VACIAS and len(w) > 2])
+frec = Counter(w for ts in r["tok"] for w in ts)
+pd.DataFrame(frec.most_common(10), columns=["palabra", "n"])
+```
+
+::: {.callout-warning}
+## Cada decisión cambia los resultados
+Quitar las palabras de menos de tres letras elimina «IA»; no quitar las tildes separa «evaluacion» de «evaluación» si el corpus mezcla ambas; reducir las palabras a su raíz (*stemming*) une «repositorio» y «repositorios», pero también palabras distintas. Documenta cada decisión en el código y comprueba su efecto: es parte de la reproducibilidad del análisis (capítulo 10).
+:::
+
+### Ejercicio 9.1 · Contar documentos {.unnumbered}
+
+¿En cuántos resúmenes aparece alguna forma de la palabra «repositorio»? (Cuenta **documentos**, no apariciones).
+
+```{pyodide}
+#| exercise: p9_docs
+#| setup: true
+import pandas as pd
+r = pd.read_csv("datos/resumenes.csv")
+```
+
+```{pyodide}
+#| exercise: p9_docs
+int(r["resumen"].str.lower().str.contains("______").sum())
+```
+
+::: {.hint exercise="p9_docs"}
+Busca la raíz común a «repositorio» y «repositorios»: `"repositorio"`.
+:::
+
+::: {.solution exercise="p9_docs"}
+```python
+int(r["resumen"].str.lower().str.contains("repositorio").sum())
+```
+15 resúmenes. Contar documentos que contienen un término (frecuencia documental) es la base del IDF de la sección 4.
+:::
+
+```{pyodide}
+#| exercise: p9_docs
+#| check: true
+ok = result == 15
+feedback = {"correct": True, "message": "Correcto: 15 resúmenes."} if ok else {"correct": False, "message": "Busca la cadena 'repositorio' en minúsculas."}
+feedback
+```
+
+## 3. N-gramas: palabras que van juntas
+
+Contar palabras sueltas rompe expresiones como «acceso abierto» o «factor de impacto». Los **bigramas** (pares de palabras consecutivas) recuperan parte de ese significado:
+
+```{pyodide}
+#| autorun: true
+bigramas = Counter((a, b) for ts in r["tok"] for a, b in zip(ts, ts[1:]))
+pd.DataFrame([(" ".join(k), n) for k, n in bigramas.most_common(8)], columns=["bigrama", "n"])
+```
+
+Fíjate en que «factor impacto» aparece sin «de», porque lo eliminamos como palabra vacía. Para análisis finos se calculan los n-gramas **antes** de quitar las palabras vacías.
+
+## 4. TF-IDF: lo que distingue a cada grupo
+
+Las dos palabras más frecuentes del corpus son «uso» y «editoriales». Pero cada una aparece en dos de los tres temas, así que distinguen mal unos de otros. El **TF-IDF** combina dos ideas:
+
+- **TF** (*term frequency*): la proporción de veces que aparece una palabra en un documento (o grupo de documentos).
+- **IDF** (*inverse document frequency*): log(N / número de documentos que contienen la palabra). Vale 0 si la palabra aparece en todos.
+
+Su producto es alto para las palabras **frecuentes en un grupo y raras en los demás**. Aquí tratamos cada tema como un «documento»:
+
+```{pyodide}
+#| autorun: true
+import math
+docs = r.groupby("tema")["tok"].sum()                  # una lista de palabras por tema
+df_ = Counter(w for ts in docs for w in set(ts))       # en cuántos temas aparece cada palabra
+N = len(docs)
+filas = []
+for tema, ts in docs.items():
+    tf = Counter(ts)
+    for w, n in tf.items():
+        filas.append((tema, w, n / len(ts) * math.log(N / df_[w])))
+tfidf = pd.DataFrame(filas, columns=["tema", "palabra", "tfidf"])
+tfidf.sort_values("tfidf", ascending=False).groupby("tema").head(5).sort_values(["tema", "tfidf"], ascending=[True, False])
+```
+
+Ahora cada tema tiene su vocabulario: «diamante», «vía», «repositorios» en acceso abierto; «currículos», «pares», «factor» en evaluación; «lenguaje», «declaraciones», «referencias» en IA generativa. «Editoriales» queda fuera de las primeras: aparece en dos temas y su IDF es solo log(3/2) ≈ 0,41. Una palabra presente en los tres temas tendría IDF 0.
+
+## Laboratorio: cómo se calcula el TF-IDF {#lab-p9-tfidf}
+
+::: {.laboratorio}
+::: {.laboratorio-etiqueta}
+Laboratorio · cálculo en tu navegador
+:::
+
+Una palabra aparece un número de veces en un tema de 600 palabras. Cambia también en cuántos de los tres temas aparece y observa cómo el IDF anula las palabras comunes a todos.
+
+```{ojs}
+//| echo: false
+rango = window.Lab.rango
+viewof veces = rango("Veces que aparece en el tema", [0, 40], {value: 20})
+viewof entemas = rango("En cuántos de los 3 temas aparece", [1, 3], {value: 1})
+```
+
+```{ojs}
+//| echo: false
+{
+  const tf = veces / 600, idf = Math.log(3 / entemas), v = tf * idf;
+  const f = (x, d = 4) => x.toFixed(d).replace(".", ",");
+  const nivel = v > 0.03 ? ["lab-bien", "Muy característica del tema"] : v > 0.01 ? ["lab-medio", "Algo característica"] : ["lab-mal", "No distingue al tema"];
+  const d = html`<div role="status"></div>`;
+  d.innerHTML = `<p>TF = ${veces}/600 = <strong>${f(tf)}</strong> · IDF = log(3/${entemas}) = <strong>${f(idf, 3)}</strong> · TF-IDF = <strong>${f(v)}</strong></p><p class="${nivel[0]}">${nivel[1]}</p>`;
+  return d;
+}
+```
+:::
+
+### Ejercicio 9.2 · Las palabras de un tema {.unnumbered}
+
+Obtén la palabra con mayor TF-IDF del tema «IA generativa».
+
+```{pyodide}
+#| exercise: p9_tfidf
+#| setup: true
+import pandas as pd, re, math
+from collections import Counter
+r = pd.read_csv("datos/resumenes.csv")
+VACIAS = set("""a al algo ante como con contra cómo de del desde donde durante e el ella en entre era es esa ese eso
+esta este esto fue ha hay la las le lo los más mediante muy no o os para pero poco pocas pocos por que qué se ser si sin
+sobre su sus también un una uno unos y ya además antes sigue siendo deberían debe forma parte""".split())
+r["tok"] = r["resumen"].map(lambda x: [w for w in re.findall(r"[a-záéíóúüñ]+", x.lower()) if w not in VACIAS and len(w) > 2])
+docs = r.groupby("tema")["tok"].sum()
+df_ = Counter(w for ts in docs for w in set(ts))
+tfidf = pd.DataFrame([(t, w, n / len(ts) * math.log(len(docs) / df_[w])) for t, ts in docs.items() for w, n in Counter(ts).items()],
+                     columns=["tema", "palabra", "tfidf"])
+```
+
+```{pyodide}
+#| exercise: p9_tfidf
+ia = tfidf[tfidf["tema"] == "______"]
+ia.sort_values("tfidf", ascending=False).iloc[0]["palabra"]
+```
+
+::: {.hint exercise="p9_tfidf"}
+Filtra por el nombre exacto del tema: `"IA generativa"`.
+:::
+
+::: {.solution exercise="p9_tfidf"}
+```python
+ia = tfidf[tfidf["tema"] == "IA generativa"]
+ia.sort_values("tfidf", ascending=False).iloc[0]["palabra"]
+```
+«lenguaje» (de «modelos de lenguaje»): frecuente en ese tema y ausente en los otros dos.
+:::
+
+```{pyodide}
+#| exercise: p9_tfidf
+#| check: true
+ok = result == "lenguaje"
+feedback = {"correct": True, "message": "Correcto: «lenguaje»."} if ok else {"correct": False, "message": "Filtra por tema == 'IA generativa' y ordena de mayor a menor."}
+feedback
+```
+
+## 5. Lo mismo en R
+
+En R, el paquete **tidytext** sigue la misma lógica con una tabla de una palabra por fila. En tu ordenador:
+
+```r
+library(dplyr); library(tidytext)
+r <- read.csv("datos/resumenes.csv")
+vacias <- tibble(word = stopwords::stopwords("es"))
+palabras <- r |>
+  unnest_tokens(word, resumen) |>          # una fila por palabra, en minúsculas
+  anti_join(vacias, by = "word")           # quita las palabras vacías
+palabras |> count(tema, word) |>
+  bind_tf_idf(word, tema, n) |>            # TF-IDF por tema
+  group_by(tema) |> slice_max(tf_idf, n = 5)
+```
+
+## 6. Más allá de contar palabras
+
+| Técnica | Pregunta que responde | Herramientas |
+|---|---|---|
+| **Diccionarios** | ¿Cuántos documentos mencionan conceptos predefinidos (p. ej., términos de IA)? | Listas propias, expresiones regulares |
+| **Modelos de temas** (LDA, STM) | ¿Qué temas latentes hay en un corpus grande? | `topicmodels`, `stm` (R); `gensim` (Python) |
+| **Clasificación supervisada** | ¿A qué categoría pertenece cada texto, a partir de ejemplos codificados? | `scikit-learn`, `tidymodels` |
+| ***Embeddings*** | ¿Qué textos son semánticamente parecidos aunque no compartan palabras? | `sentence-transformers` |
+| **Modelos de lenguaje grandes** | Extraer o clasificar información con instrucciones | API de un LLM, con validación manual de una muestra |
+
+: Técnicas más allá de las frecuencias {#tbl-p9-tecnicas}
+
+::: {.callout-important}
+## Validar con la lectura, siempre
+Cualquier clasificación automática, y en especial la que hace un LLM, debe compararse con la **lectura propia de una muestra** de textos: calcula el porcentaje de acuerdo y examina los errores. Informa en el artículo del tamaño de la muestra validada y del acuerdo obtenido.
+:::
+
+## Caso práctico resuelto
+
+::: {.callout-note appearance="simple" icon="false"}
+## ¿De qué hablan las políticas de IA de las revistas?
+Un investigador reúne las políticas sobre IA generativa de 200 revistas (texto público de sus webs).
+
+1. **Corpus**: un CSV con revista, editorial, fecha de consulta y texto. Guarda también la URL y una copia de cada página, porque las políticas cambian.
+2. **Normalización**: minúsculas, sin URL ni números; lista de palabras vacías ampliada con «revista», «autores», «manuscrito».
+3. **Descripción**: frecuencias y bigramas («declarar uso», «autoría humana»).
+4. **Diccionario**: busca menciones a *declaración*, *prohibición de autoría*, *imágenes generadas* y *revisión por pares*, con expresiones regulares.
+5. **Validación**: lee 40 políticas al azar y compara con lo que detectó el diccionario; corrige las expresiones que fallan y repite.
+6. **Comparación**: TF-IDF por editorial para ver qué rasgos distinguen las políticas de cada grupo editorial.
+:::
+
+## Ejercicios graduados
+
+**Básico.** Añade «proponemos», «analizamos» y «estudiamos» a la lista de palabras vacías. ¿Cambian las diez palabras más frecuentes?
+
+::: {.webex-solution boton="Ver solución"}
+`VACIAS |= {"proponemos", "analizamos", "estudiamos"}` y repite el recuento. Esas palabras no estaban entre las diez primeras, así que la lista apenas cambia; sí cambiarían los bigramas que las incluyen.
+:::
+
+**Intermedio.** Calcula el TF-IDF por **año** en lugar de por tema. ¿Tiene sentido con 45 resúmenes?
+
+::: {.webex-solution boton="Ver solución"}
+Cambia `groupby("tema")` por `groupby("anio")`. Con unos 5-6 resúmenes por año, las diferencias se deben sobre todo al azar de qué resúmenes cayeron en cada año: TF-IDF describe diferencias, no dice si son reales. Con pocos textos por grupo, interprétalo con mucha cautela.
+:::
+
+**Avanzado.** Escribe un diccionario con tres conceptos (por ejemplo, *repositorios*, *pago por publicar* y *modelos de lenguaje*) y cuenta cuántos resúmenes de cada tema mencionan cada concepto. Valida leyendo cinco resúmenes clasificados y cinco no clasificados.
+
+::: {.webex-solution boton="Ver solución"}
+Define expresiones como `{"repositorios": r"repositori", "pago": r"\bapc\b|pago", "llm": r"modelos? de lenguaje"}` y usa `r["resumen"].str.lower().str.contains(patron)` con `groupby("tema").mean()`. La validación sirve para detectar falsos positivos («pago» en otro sentido) y falsos negativos (sinónimos que el diccionario no recoge).
+:::
+
+## Actividades
+
+::: {.clasificar #ia-p9-tecnica titulo="¿Qué técnica usarías?" categorias="Frecuencias o TF-IDF|Diccionario|Clasificación supervisada"}
+- Saber qué palabras distinguen los resúmenes de dos disciplinas → Frecuencias o TF-IDF
+- Contar cuántas políticas mencionan «declaración de uso de IA» → Diccionario
+- Clasificar 10 000 respuestas abiertas a partir de 500 codificadas por ti → Clasificación supervisada
+- Describir el vocabulario más frecuente de un corpus → Frecuencias o TF-IDF
+- Detectar menciones a una lista de bases de datos en los métodos → Diccionario
+:::
+
+::: {.ordenar #ia-p9-pasos titulo="Ordena el flujo de un análisis de textos"}
+1. Reunir el corpus y sus metadatos
+2. Tokenizar y normalizar
+3. Eliminar las palabras vacías
+4. Contar frecuencias, n-gramas y TF-IDF
+5. Validar leyendo una muestra de textos
+:::
+
+## Reto evaluable {#reto-p9}
+
+::: {.callout-important appearance="simple" icon="false"}
+## Reto del capítulo 9 · Un corpus propio
+1. Reúne un corpus de al menos 50 textos de tu área (resúmenes de OpenAlex, políticas, respuestas abiertas) con dos o más grupos que comparar.
+2. Documenta en el código las decisiones de normalización y la lista de palabras vacías.
+3. Calcula las frecuencias, los bigramas y el TF-IDF por grupo.
+4. Valida con la lectura de una muestra y discute qué no captura el análisis.
+
+**Entrega:** con la [plantilla de entrega](plantillas/entrega_reto.qmd). Este reto **no tiene solución en el libro**.
+:::
+
+## Autoevaluación
+
+Responde a todas las preguntas y pulsa **Mostrar respuestas**. No cuenta para la nota.
+
+::: {.webex-check .webex-box}
+1. Partir un texto en unidades como palabras se llama {{< mcq "lematizar" "*tokenizar" "indexar" >}}
+2. Palabras como «de», «la» o «que» se llaman palabras {{< fitb "vacías" "vacias" ignorecase=true >}}
+3. Una palabra que aparece en todos los documentos tiene un IDF de {{< fitb "0" >}}
+4. El TF-IDF es alto para palabras frecuentes en un grupo y raras en los demás. {{< torf true >}}
+5. Un par de palabras consecutivas es un {{< mcq "token" "*bigrama" "lema" >}}
+6. Si un LLM clasifica bien diez textos, se puede omitir la validación del resto. {{< torf false >}}
+7. En R, el paquete que divide los textos en una palabra por fila es {{< mcq "dplyr" "*tidytext" "stringr" >}}
+8. ¿Por qué hay que documentar la lista de palabras vacías?
+
+{{< longmcq "Porque R lo exige" "*Porque cambia los resultados y otra persona necesita conocerla para reproducirlos" "Porque así el análisis es más rápido" >}}
+:::
+
+::: {.webex-solution boton="Ver explicaciones"}
+- Lematizar es reducir cada palabra a su forma de diccionario.
+- *Stopwords*.
+- log(N/N) = log(1) = 0.
+- Combina TF e IDF.
+- Los n-gramas recuperan expresiones de varias palabras.
+- Diez textos no bastan: valida una muestra amplia y elegida al azar.
+- `unnest_tokens()`.
+- Cada decisión de preprocesado es parte del método.
+:::

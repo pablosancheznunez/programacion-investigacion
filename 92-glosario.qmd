@@ -161,3 +161,30 @@ Lenguaje estándar para consultar y modificar bases de datos relacionales. → [
 
 ### JOIN {#gl-join}
 Operación de SQL que combina filas de dos tablas cuyas columnas clave coinciden. → [Capítulo 8](08-sql.qmd)
+
+### Corpus {#gl-corpus}
+Colección de textos que se analiza, con sus metadatos (autor, fecha, grupo). → [Capítulo 9](09-textos.qmd)
+
+### Token {#gl-token}
+Unidad en que se divide un texto para analizarlo, normalmente una palabra. → [Capítulo 9](09-textos.qmd)
+
+### Palabras vacías {#gl-vacias}
+Palabras muy frecuentes y sin contenido propio (artículos, preposiciones) que se eliminan antes de contar (stopwords). → [Capítulo 9](09-textos.qmd)
+
+### N-grama {#gl-ngrama}
+Secuencia de n palabras consecutivas; un bigrama es un par. → [Capítulo 9](09-textos.qmd)
+
+### TF-IDF {#gl-tfidf}
+Medida que multiplica la frecuencia de una palabra en un documento por el logaritmo inverso del número de documentos que la contienen; destaca las palabras características de cada documento. → [Capítulo 9](09-textos.qmd)
+
+### Entorno bloqueado {#gl-lock}
+Registro de las versiones exactas de los paquetes de un proyecto (renv.lock, uv.lock) que permite reinstalarlas. → [Capítulo 10](10-reproducibilidad.qmd)
+
+### Suma de verificación {#gl-hash}
+Huella del contenido de un archivo (SHA-256, MD5) que cambia si cambia cualquier byte; sirve para comprobar que dos archivos son idénticos. → [Capítulo 10](10-reproducibilidad.qmd)
+
+### Contenedor {#gl-contenedor}
+Paquete que incluye sistema operativo, software y código para ejecutar un análisis igual en cualquier ordenador (Docker, Apptainer). → [Capítulo 10](10-reproducibilidad.qmd)
+
+### Manuscrito ejecutable {#gl-manuscrito}
+Documento que combina texto y código de modo que tablas, figuras y cifras se recalculan desde los datos al compilarlo. → [Capítulo 10](10-reproducibilidad.qmd)
