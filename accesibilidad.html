@@ -31,6 +31,10 @@
       var img = a.querySelector('img');
       if (img && !img.hasAttribute('alt')) img.setAttribute('alt', 'ORCID');
     });
+    // salidas de código que se desplazan: accesibles con el teclado
+    raiz.querySelectorAll('.cell-output-display, .cell-output').forEach(function (el) {
+      if (!el.hasAttribute('tabindex') && el.scrollWidth > el.clientWidth + 2) { el.setAttribute('tabindex', '0'); el.setAttribute('aria-label', 'Salida del código'); }
+    });
   }
   document.addEventListener('DOMContentLoaded', function () { arreglar(document); });
   new MutationObserver(function () { arreglar(document); })
