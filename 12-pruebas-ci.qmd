@@ -1,0 +1,305 @@
+---
+engine: markdown
+---
+
+# Capítulo 12. Pruebas automáticas e integración continua {#sec-cap12}
+
+::: {.callout-note appearance="default"}
+## Objetivos
+- Escribir pruebas automáticas para funciones de análisis en Python (pytest) y en R (testthat).
+- Configurar un flujo de integración continua en GitHub Actions que ejecute las pruebas y compile un informe en cada cambio.
+- Usar las pruebas para detectar errores en datos y cálculos antes de que lleguen a un artículo.
+:::
+
+::: {.callout-note appearance="simple" icon="false"}
+## Glosario del capítulo
+[Prueba unitaria](92-glosario.qmd#gl-prueba-unitaria) · [Aserción](92-glosario.qmd#gl-asercion) · [Integración continua](92-glosario.qmd#gl-ci) · [GitHub Actions](92-glosario.qmd#gl-actions) · [Prueba de datos](92-glosario.qmd#gl-prueba-datos)
+:::
+
+::: {.callout-tip appearance="simple" icon="false"}
+## Descargas
+[Plantilla de entrega del reto (.qmd)](plantillas/entrega_reto.qmd){.btn .btn-outline-primary .btn-sm download="entrega_reto.qmd"}
+:::
+
+## Lectura obligatoria
+
+::: {.lectura}
+Wilson, G. *et al.* (2014). [Best practices for scientific computing](https://doi.org/10.1371/journal.pbio.1001745). *PLoS Biology*, 12(1), e1001745.
+:::
+
+### Lecturas complementarias {.unnumbered}
+
+- @trisovic2022 — Al volver a ejecutar más de 9000 scripts de R depositados en Dataverse, la mayoría falló; un argumento empírico a favor de las pruebas automáticas.
+
+## 1. Por qué probar el código de investigación
+
+En el software comercial nadie publica sin pruebas; en investigación es habitual publicar resultados de código que nadie ha comprobado sistemáticamente. @trisovic2022 volvieron a ejecutar miles de scripts de R depositados con artículos y la mayoría falló al ejecutarse, a menudo por dependencias o rutas. @wilson2014 recomiendan, entre otras prácticas, **planificar los errores**: añadir aserciones, probar con datos conocidos y automatizar las comprobaciones.
+
+Una **prueba** es un pequeño programa que comprueba que una función da el resultado esperado en un caso conocido. Si mañana cambias la función o una dependencia y la prueba falla, lo sabes antes de que el error llegue al artículo.
+
+```{dot}
+//| label: fig-p12-ci
+//| fig-cap: "Integración continua: cada cambio en el repositorio dispara pruebas y compilación."
+//| fig-alt: "Flujo: haces un cambio y lo subes a GitHub; GitHub Actions instala el entorno, ejecuta las pruebas y compila el informe; si todo pasa, aparece una marca verde y el informe se publica; si algo falla, recibes un aviso con el error."
+digraph {
+  bgcolor="white"; pad=0.2; rankdir=LR;
+  node [shape=box, style="rounded,filled", fillcolor="#eef3fb", color="#1a4d8f", fontname="Helvetica", fontsize=10];
+  edge [color="#45433f", fontname="Helvetica", fontsize=9];
+  a [label="git push"]; b [label="GitHub Actions\ninstala el entorno"]; c [label="Ejecuta\nlas pruebas"]; d [label="Compila el\ninforme Quarto"]; e [label="✓ Publica", fillcolor="#eaf6ef"]; f [label="✗ Aviso con\nel error", fillcolor="#fdecea"];
+  a -> b -> c -> d -> e; c -> f [label="falla"]; d -> f [label="falla"];
+}
+```
+
+## 2. Pruebas en Python con pytest
+
+Una función que calcula el índice h y su prueba:
+
+```{pyodide}
+#| autorun: true
+def indice_h(citas):
+    """Mayor h tal que h artículos tienen al menos h citas."""
+    c = sorted(citas, reverse=True)
+    return sum(1 for i, x in enumerate(c, start=1) if x >= i)
+
+# Pruebas: casos con resultado conocido
+assert indice_h([10, 8, 5, 4, 3]) == 4
+assert indice_h([0, 0, 0]) == 0
+assert indice_h([]) == 0
+assert indice_h([100]) == 1
+"Todas las pruebas pasan"
+```
+
+En un proyecto real, las pruebas van en archivos `test_*.py` y se ejecutan todas con `pytest`:
+
+```python
+# tests/test_indices.py
+from mi_paquete.indices import indice_h
+
+def test_casos_conocidos():
+    assert indice_h([10, 8, 5, 4, 3]) == 4
+
+def test_sin_citas():
+    assert indice_h([]) == 0
+```
+
+En R, el equivalente es **testthat** (capítulo 5): `expect_equal(indice_h(c(10, 8, 5, 4, 3)), 4)` dentro de `test_that()`.
+
+### Ejercicio 12.1 · Encuentra el error con una prueba {.unnumbered}
+
+Esta versión del índice h tiene un error. Corrige el operador para que la prueba pase.
+
+```{pyodide}
+#| exercise: p12_h
+def indice_h(citas):
+    c = sorted(citas, reverse=True)
+    return sum(1 for i, x in enumerate(c, start=1) if x ______ i)
+
+indice_h([10, 8, 5, 4, 3])
+```
+
+::: {.hint exercise="p12_h"}
+Un artículo cuenta si tiene **al menos** tantas citas como su posición: `>=`.
+:::
+
+::: {.solution exercise="p12_h"}
+```python
+def indice_h(citas):
+    c = sorted(citas, reverse=True)
+    return sum(1 for i, x in enumerate(c, start=1) if x >= i)
+
+indice_h([10, 8, 5, 4, 3])
+```
+4. Con `>` en lugar de `>=`, el artículo con 4 citas en cuarta posición no contaría y el resultado sería 3: es el tipo de error que una prueba con un caso conocido detecta enseguida.
+:::
+
+```{pyodide}
+#| exercise: p12_h
+#| check: true
+ok = result == 4 and indice_h([1, 1]) == 1 and indice_h([]) == 0
+feedback = {"correct": True, "message": "Correcto: la prueba pasa."} if ok else {"correct": False, "message": "Revisa el operador de comparación."}
+feedback
+```
+
+## 3. Probar los datos
+
+Muchos errores no están en el código, sino en los **datos**: duplicados, valores imposibles, columnas vacías tras un cambio en la fuente. Las **pruebas de datos** comprueban supuestos sobre ellos cada vez que se ejecuta el análisis:
+
+```{pyodide}
+#| autorun: true
+import pandas as pd
+d = pd.read_csv("datos/publicaciones.csv")
+problemas = []
+if d.duplicated().any(): problemas.append("filas duplicadas")
+for col in d.select_dtypes("number"):
+    if (d[col] < 0).any(): problemas.append(f"valores negativos en {col}")
+print(d.shape, d.columns.tolist())
+problemas or "Los datos cumplen las comprobaciones"
+```
+
+Herramientas como **pandera** o **great_expectations** (Python) y **pointblank** o **validate** (R) permiten declarar estas reglas de forma ordenada.
+
+### Ejercicio 12.2 · Una prueba de datos {.unnumbered}
+
+Comprueba que ningún valor de la columna `citas` es negativo.
+
+```{pyodide}
+#| exercise: p12_datos
+#| setup: true
+import pandas as pd
+d = pd.DataFrame({"doi": ["a", "b", "c"], "citas": [3, 0, 12]})
+```
+
+```{pyodide}
+#| exercise: p12_datos
+bool((d["citas"] ______ 0).all())
+```
+
+::: {.hint exercise="p12_datos"}
+Todos los valores deben ser mayores o iguales que cero: `>=`.
+:::
+
+::: {.solution exercise="p12_datos"}
+```python
+bool((d["citas"] >= 0).all())
+```
+`True`. En un análisis real, `assert (d["citas"] >= 0).all(), "Hay citas negativas"` detiene el proceso con un mensaje claro si los datos cambian.
+:::
+
+```{pyodide}
+#| exercise: p12_datos
+#| check: true
+ok = result is True
+feedback = {"correct": True, "message": "Correcto: la comprobación pasa."} if ok else {"correct": False, "message": "Usa >= 0."}
+feedback
+```
+
+## 4. Integración continua con GitHub Actions
+
+La **integración continua** ejecuta las pruebas automáticamente en un servidor limpio cada vez que subes cambios al repositorio. Así se comprueba también que el proyecto funciona fuera de tu ordenador. En GitHub se configura con un archivo YAML en `.github/workflows/`. Este mismo libro usa uno que lo compila y comprueba todos los ejercicios en cada cambio.
+
+## Laboratorio: genera tu flujo de trabajo {#lab-p12-yaml}
+
+::: {.laboratorio}
+::: {.laboratorio-etiqueta}
+Laboratorio · se ejecuta en tu navegador
+:::
+
+Elige qué debe hacer tu flujo. El laboratorio genera el archivo `.github/workflows/comprobar.yml`, que puedes copiar a tu repositorio y adaptar.
+
+```{ojs}
+//| echo: false
+{
+  const ops = [["py", "Ejecutar pruebas de Python (pytest)", true], ["r", "Ejecutar pruebas de R (testthat)", false], ["quarto", "Compilar un informe Quarto", true], ["semanal", "Ejecutar también cada lunes (los datos o paquetes pueden cambiar)", false]];
+  const raiz = html`<div><fieldset><legend>Qué debe hacer el flujo</legend>${ops.map(([k, t, v]) => `<div class="form-check"><input class="form-check-input" type="checkbox" id="p12-${k}" ${v ? "checked" : ""}><label class="form-check-label" style="margin-left:.4rem" for="p12-${k}">${t}</label></div>`).join("")}</fieldset>
+    <pre class="p12-yaml" tabindex="0" aria-label="Archivo YAML generado" style="font-size:.8rem;margin-top:.6rem"></pre></div>`;
+  const pinta = () => {
+    const s = k => raiz.querySelector("#p12-" + k).checked;
+    let y = `name: Comprobar\non:\n  push:\n  pull_request:\n${s("semanal") ? "  schedule:\n    - cron: \"0 6 * * 1\"\n" : ""}jobs:\n  comprobar:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n`;
+    if (s("py")) y += `      - uses: actions/setup-python@v5\n        with:\n          python-version: "3.12"\n      - run: pip install -r requirements.txt pytest\n      - run: pytest\n`;
+    if (s("r") || s("quarto")) y += `      - uses: r-lib/actions/setup-r@v2\n      - uses: r-lib/actions/setup-renv@v2\n`;
+    if (s("r")) y += `      - run: Rscript -e 'testthat::test_dir("tests/testthat")'\n`;
+    if (s("quarto")) y += `      - uses: quarto-dev/quarto-actions/setup@v2\n      - run: quarto render informe.qmd\n      - uses: actions/upload-artifact@v4\n        with:\n          name: informe\n          path: informe.html\n`;
+    raiz.querySelector(".p12-yaml").textContent = y;
+  };
+  raiz.addEventListener("change", pinta); pinta();
+  return raiz;
+}
+```
+
+Las acciones `actions/checkout`, `actions/setup-python`, `r-lib/actions` y `quarto-dev/quarto-actions` son las oficiales de cada proyecto; revisa su documentación para las versiones vigentes.
+:::
+
+::: {.callout-tip}
+## Qué probar primero
+No hace falta probarlo todo. Empieza por: las funciones que calculan los resultados que publicas (con casos de resultado conocido); las comprobaciones de los datos de entrada; y que el informe compila desde cero. Añade una prueba cada vez que encuentres un error, para que no vuelva.
+:::
+
+## Caso práctico resuelto
+
+::: {.callout-note appearance="simple" icon="false"}
+## Un informe bibliométrico que se rompió en silencio
+Un grupo publica cada trimestre un informe con datos de OpenAlex. Un trimestre, las cifras caen un 40 %.
+
+1. **Causa**: la API cambió el nombre de un campo y la columna de afiliaciones quedó vacía; el código no dio error.
+2. **Pruebas de datos** añadidas: número mínimo de filas, ninguna columna clave vacía, porcentaje de afiliaciones reconocidas superior al 80 %.
+3. **Pruebas unitarias** para las funciones de indicadores con casos conocidos.
+4. **GitHub Actions** ejecuta todo cada lunes y en cada cambio; si una prueba falla, el grupo recibe un correo y el informe no se publica.
+5. **Resultado**: el siguiente cambio de la API se detecta el mismo día.
+:::
+
+## Ejercicios graduados
+
+**Básico.** Escribe tres aserciones para una función que calcule la media de citas por artículo, incluido el caso de una lista vacía.
+
+::: {.webex-solution boton="Ver solución"}
+Decide primero qué debe pasar con una lista vacía (devolver 0, `None` o lanzar un error) y escribe la prueba de ese comportamiento. Las pruebas obligan a tomar esas decisiones explícitamente.
+:::
+
+**Intermedio.** Escribe una prueba de datos que falle si más del 5 % de los DOI de una tabla están vacíos.
+
+::: {.webex-solution boton="Ver solución"}
+`assert d["doi"].isna().mean() <= 0.05, "Más del 5 % de DOI vacíos"`. Elige el umbral según lo que esperas de la fuente y anótalo en el código.
+:::
+
+**Avanzado.** Añade a un repositorio tuyo el flujo generado en el laboratorio y haz que falle a propósito con una prueba incorrecta para ver el aviso.
+
+::: {.webex-solution boton="Ver solución"}
+En la pestaña *Actions* del repositorio verás cada ejecución y su registro. Una insignia de estado en el README muestra a quien visita el repositorio si las pruebas pasan.
+:::
+
+## Actividades
+
+::: {.clasificar #ia-p12-tipo titulo="¿Prueba unitaria o prueba de datos?" categorias="Prueba unitaria|Prueba de datos"}
+- Comprobar que indice_h([10, 8, 5, 4, 3]) devuelve 4 → Prueba unitaria
+- Comprobar que no hay DOI duplicados en la tabla descargada → Prueba de datos
+- Comprobar que una función de limpieza quita las tildes correctamente → Prueba unitaria
+- Comprobar que todas las fechas están entre 1900 y hoy → Prueba de datos
+:::
+
+::: {.ordenar #ia-p12-flujo titulo="Ordena lo que hace un flujo de integración continua"}
+1. Se suben los cambios al repositorio
+2. El servidor descarga el código
+3. Se instala el entorno
+4. Se ejecutan las pruebas
+5. Se compila y publica el informe
+:::
+
+## Reto evaluable {#reto-p12}
+
+::: {.callout-important appearance="simple" icon="false"}
+## Reto del capítulo 12 · Prueba tu análisis
+1. Elige un análisis tuyo (o un reto anterior) con al menos dos funciones propias.
+2. Escribe pruebas unitarias con casos de resultado conocido y al menos tres pruebas de datos.
+3. Configura un flujo de GitHub Actions que las ejecute y compile un informe.
+4. Documenta un error que las pruebas te hayan ayudado a encontrar (o provoca uno y muestra cómo se detecta).
+
+**Entrega:** con la [plantilla de entrega](plantillas/entrega_reto.qmd). Este reto **no tiene solución en el libro**.
+:::
+
+## Autoevaluación
+
+Responde a todas las preguntas y pulsa **Mostrar respuestas**. No cuenta para la nota.
+
+::: {.webex-check .webex-box}
+1. En Python, la herramienta más usada para ejecutar pruebas es {{< fitb "pytest" ignorecase=true >}}
+2. En R, el paquete equivalente es {{< mcq "devtools" "*testthat" "renv" >}}
+3. Una prueba compara el resultado de una función con un resultado conocido. {{< torf true >}}
+4. Los errores en los datos no se pueden probar automáticamente. {{< torf false >}}
+5. Los flujos de GitHub Actions se guardan en la carpeta `.github/` {{< fitb "workflows" ignorecase=true >}}
+6. La integración continua comprueba que el proyecto funciona en un entorno limpio. {{< torf true >}}
+7. Cuando encuentras un error, conviene {{< mcq "corregirlo sin más" "*añadir una prueba que lo detecte" "borrar la función" >}}
+8. ¿Qué ventaja tiene ejecutar las pruebas cada semana aunque no cambie el código?
+
+{{< longmcq "Ninguna" "*Detectar cambios en los datos o en las dependencias que rompen el análisis" "Que el repositorio parezca más activo" >}}
+:::
+
+::: {.webex-solution boton="Ver explicaciones"}
+- Busca archivos `test_*.py`.
+- Funciones `test_that()` y `expect_*()`.
+- El caso conocido es la referencia.
+- Pandera, pointblank, aserciones.
+- `.github/workflows/*.yml`.
+- No depende de tu ordenador.
+- Así el error no vuelve.
+- APIs y paquetes cambian.
+:::

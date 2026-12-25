@@ -1,0 +1,289 @@
+---
+engine: markdown
+---
+
+# Capítulo 14. Paneles y aplicaciones interactivas para comunicar datos {#sec-cap14}
+
+::: {.callout-note appearance="default"}
+## Objetivos
+- Decidir cuándo un panel (*dashboard*) o una aplicación interactiva comunica mejor que un informe estático.
+- Diseñar un panel centrado en preguntas, con pocos indicadores bien elegidos y filtros útiles.
+- Construir paneles con Quarto, Shiny u Observable y publicarlos de forma sostenible.
+:::
+
+::: {.callout-note appearance="simple" icon="false"}
+## Glosario del capítulo
+[Panel de datos](92-glosario.qmd#gl-panel) · [Indicador clave](92-glosario.qmd#gl-kpi) · [Filtro](92-glosario.qmd#gl-filtro) · [Aplicación reactiva](92-glosario.qmd#gl-reactiva) · [Sitio estático](92-glosario.qmd#gl-estatico)
+:::
+
+::: {.callout-tip appearance="simple" icon="false"}
+## Descargas
+[Plantilla de entrega del reto (.qmd)](plantillas/entrega_reto.qmd){.btn .btn-outline-primary .btn-sm download="entrega_reto.qmd"}
+:::
+
+## Lectura obligatoria
+
+::: {.lectura}
+Sarikaya, A.; Correll, M.; Bartram, L.; Tory, M.; Fisher, D. (2019). [What do we talk about when we talk about dashboards?](https://doi.org/10.1109/TVCG.2018.2864903) *IEEE Transactions on Visualization and Computer Graphics*, 25(1), 682-692.
+:::
+
+## 1. ¿Informe o panel?
+
+Un **informe** cuenta una historia con un orden fijo (capítulo 7); un **panel** reúne indicadores para que cada lector explore lo que le interesa. @sarikaya2019 analizaron decenas de paneles reales y mostraron que la palabra se usa para cosas muy distintas: desde paneles de seguimiento operativo hasta herramientas de exploración y de comunicación pública. Antes de construir uno, pregúntate para qué servirá.
+
+| Necesidad | Mejor formato |
+|---|---|
+| Comunicar un hallazgo con un argumento | Informe o artículo con figuras |
+| Seguir indicadores que se actualizan (producción de un grupo cada mes) | Panel de seguimiento |
+| Dejar que otros exploren datos (por país, año, área) | Panel exploratorio con filtros |
+| Hacer cálculos con supuestos que el usuario cambia | Aplicación interactiva |
+
+: Formato según la necesidad {#tbl-p14-formato}
+
+## 2. Diseñar un panel
+
+```{dot}
+//| label: fig-p14-diseno
+//| fig-cap: "Del público a los indicadores: el orden de diseño de un panel."
+//| fig-alt: "Cinco pasos en línea: quién lo usará, qué preguntas tiene, qué indicadores responden a cada pregunta, qué filtros necesita y qué gráfico muestra mejor cada indicador."
+digraph {
+  bgcolor="white"; pad=0.2; rankdir=LR;
+  node [shape=box, style="rounded,filled", fillcolor="#eef3fb", color="#1a4d8f", fontname="Helvetica", fontsize=10];
+  edge [color="#45433f"];
+  a [label="¿Quién lo\nusará?"]; b [label="¿Qué preguntas\ntiene?"]; c [label="Indicadores\npor pregunta"]; d [label="Filtros\nnecesarios"]; e [label="Gráfico para\ncada indicador", fillcolor="#eaf6ef"];
+  a -> b -> c -> d -> e;
+}
+```
+
+Principios útiles:
+
+- **Pocas cifras clave arriba** (tres a cinco), con su contexto (comparación con el año anterior o con la media).
+- **Un gráfico por pregunta**, con títulos que dicen lo que muestran (capítulo 7).
+- **Filtros que importan** para el usuario (año, área, tipo de publicación), en una sola fila, con valores por defecto sensatos.
+- **Definiciones y fuentes visibles**: qué cuenta cada indicador, de dónde salen los datos y cuándo se actualizaron.
+- **Evaluación responsable**: un panel de producción de un grupo no debe convertirse en una clasificación de personas (capítulo 6 de *Investigación sobre la investigación*).
+
+## 3. Calcular los indicadores
+
+Los indicadores se calculan con código y se recalculan cuando cambian los datos. Con `publicaciones.csv`:
+
+```{pyodide}
+#| autorun: true
+import pandas as pd
+d = pd.read_csv("datos/publicaciones.csv")
+# limpieza mínima (los datos tienen los problemas del capítulo 3)
+d["anio"] = pd.to_numeric(d["anio"], errors="coerce").astype("Int64")
+d["citas"] = pd.to_numeric(d["citas"], errors="coerce")
+d["abierto"] = d["acceso_abierto"].str.lower().str.startswith("s")
+{"publicaciones": len(d), "citas_medianas": float(d["citas"].median()),
+ "porcentaje_abierto": round(100 * d["abierto"].mean(), 1)}
+```
+
+```{pyodide}
+#| autorun: true
+d.groupby("anio").agg(publicaciones=("id", "count"), citas_medias=("citas", "mean"), abierto=("abierto", "mean")).round(2)
+```
+
+### Ejercicio 14.1 · Un indicador por año {.unnumbered}
+
+Calcula el porcentaje de publicaciones en abierto del año 2021.
+
+```{pyodide}
+#| exercise: p14_ind
+#| setup: true
+import pandas as pd
+d = pd.read_csv("datos/publicaciones.csv")
+d["anio"] = pd.to_numeric(d["anio"], errors="coerce")
+d["abierto"] = d["acceso_abierto"].str.lower().str.startswith("s")
+```
+
+```{pyodide}
+#| exercise: p14_ind
+round(100 * d.loc[d["anio"] == ______, "abierto"].mean(), 1)
+```
+
+::: {.hint exercise="p14_ind"}
+Filtra por el año `2021`.
+:::
+
+::: {.solution exercise="p14_ind"}
+```python
+round(100 * d.loc[d["anio"] == 2021, "abierto"].mean(), 1)
+```
+Un panel mostraría este valor junto al de otros años, para que se vea la tendencia y no una cifra aislada.
+:::
+
+```{pyodide}
+#| exercise: p14_ind
+#| check: true
+ref = round(100 * d.loc[d["anio"] == 2021, "abierto"].mean(), 1)
+ok = abs(result - ref) < 1e-9
+feedback = {"correct": True, "message": f"Correcto: {ref} %."} if ok else {"correct": False, "message": "Filtra por anio == 2021."}
+feedback
+```
+
+## Laboratorio: un panel en miniatura {#lab-p14-panel}
+
+::: {.laboratorio}
+::: {.laboratorio-etiqueta}
+Laboratorio · se ejecuta en tu navegador
+:::
+
+Un panel de producción de un grupo ficticio, con un filtro por tipo de acceso. Fíjate en las tres cifras clave, en el gráfico con título-afirmación y en la nota de fuente.
+
+```{ojs}
+//| echo: false
+{
+  const datos = [[2019,"Abierto",6,52],[2019,"Cerrado",8,61],[2020,"Abierto",9,71],[2020,"Cerrado",7,40],[2021,"Abierto",11,66],[2021,"Cerrado",6,30],[2022,"Abierto",13,58],[2022,"Cerrado",5,19],[2023,"Abierto",15,41],[2023,"Cerrado",4,9],[2024,"Abierto",17,22],[2024,"Cerrado",3,4]];
+  const raiz = html`<div><label for="p14-f" class="form-label">Tipo de acceso</label>
+    <select id="p14-f" class="form-select form-select-sm" style="max-width:12rem"><option>Todos</option><option>Abierto</option><option>Cerrado</option></select>
+    <div class="p14-out" role="status" aria-live="polite" style="margin-top:.6rem"></div></div>`;
+  const pinta = () => {
+    const f = raiz.querySelector("select").value, sel = datos.filter(r => f === "Todos" || r[1] === f);
+    const anios = [...new Set(datos.map(r => r[0]))], porA = anios.map(a => sel.filter(r => r[0] === a).reduce((s, r) => s + r[2], 0));
+    const pubs = porA.reduce((a, b) => a + b, 0), citas = sel.reduce((s, r) => s + r[3], 0);
+    const ab = datos.filter(r => r[1] === "Abierto").reduce((s, r) => s + r[2], 0) / datos.reduce((s, r) => s + r[2], 0);
+    const max = Math.max(...porA, 1);
+    const tile = (t, v) => `<div style="border:1px solid currentColor;border-radius:6px;padding:.4rem .7rem;min-width:9rem"><div class="small">${t}</div><div style="font-size:1.4rem;font-weight:700">${v}</div></div>`;
+    const tendencia = porA[porA.length - 1] > porA[0] ? "crece" : "disminuye";
+    raiz.querySelector(".p14-out").innerHTML = `<div style="display:flex;gap:.6rem;flex-wrap:wrap">${tile("Publicaciones 2019-2024", pubs)}${tile("Citas totales", citas)}${tile("En abierto (total)", Math.round(100 * ab) + " %")}</div>
+      <p style="margin:.7rem 0 .2rem;font-weight:600">La producción ${f === "Todos" ? "" : (f === "Abierto" ? "en abierto " : "cerrada ")}${tendencia} entre 2019 y 2024</p>
+      <svg viewBox="0 0 420 150" width="100%" style="max-width:460px" role="img" aria-label="Publicaciones por año, 2019 a 2024: ${porA.join(", ")}">
+      ${porA.map((v, i) => `<rect x="${20 + i * 66}" y="${120 - 100 * v / max}" width="44" height="${100 * v / max}" rx="3" fill="#2a78d6"/><text x="${42 + i * 66}" y="${114 - 100 * v / max}" font-size="11" text-anchor="middle" fill="currentColor">${v}</text><text x="${42 + i * 66}" y="138" font-size="11" text-anchor="middle" fill="currentColor">${anios[i]}</text>`).join("")}</svg>
+      <p class="small">Fuente: datos ficticios para este libro. Citas a fecha de consulta; las de los años recientes aún se están acumulando.</p>`;
+  };
+  raiz.addEventListener("change", pinta); pinta();
+  return raiz;
+}
+```
+:::
+
+## 4. Herramientas
+
+| Herramienta | Lenguaje | Servidor | Adecuada para |
+|---|---|---|---|
+| **Quarto dashboards** (`format: dashboard`) | R, Python, Observable | No (sitio estático) | Paneles que se actualizan al recompilar |
+| **Observable / OJS en Quarto** | JavaScript | No | Interactividad en el navegador, como los laboratorios de este libro |
+| **Shiny** | R o Python | Sí (o Shinylive en el navegador) | Aplicaciones con cálculos complejos según lo que elige el usuario |
+| **Streamlit / Dash** | Python | Sí | Aplicaciones de datos en Python |
+
+: Herramientas para paneles {#tbl-p14-herramientas}
+
+Un panel de Quarto se escribe como cualquier documento, con filas y tarjetas:
+
+````markdown
+---
+title: "Producción del grupo"
+format: dashboard
+---
+
+## Row {height=25%}
+
+```{python}
+#| content: valuebox
+#| title: "Publicaciones"
+dict(icon = "journal-text", value = len(d))
+```
+
+## Row
+
+```{python}
+#| title: "Publicaciones por año"
+d.groupby("anio").size().plot.bar()
+```
+````
+
+::: {.callout-tip}
+## Sostenibilidad
+Un **sitio estático** (Quarto dashboard, OJS) se publica gratis en GitHub Pages y sigue funcionando años sin mantenimiento; una aplicación con servidor (Shiny, Streamlit) necesita un servicio que alguien pague y actualice. Elige el servidor solo si los cálculos lo exigen, y automatiza la actualización de los datos con integración continua (capítulo 12).
+:::
+
+## Caso práctico resuelto
+
+::: {.callout-note appearance="simple" icon="false"}
+## El panel de ciencia abierta de una universidad
+La biblioteca quiere mostrar la evolución del acceso abierto de la universidad.
+
+1. **Usuarios y preguntas**: equipo de gobierno (¿cumplimos los objetivos?) y grupos (¿cuánto de lo nuestro está en abierto?).
+2. **Indicadores**: porcentaje en abierto por año y vía, depósitos en el repositorio y publicaciones con datos abiertos.
+3. **Filtros**: año, centro y tipo de acceso; sin clasificaciones de personas.
+4. **Herramienta**: Quarto dashboard con datos de OpenAlex por el identificador ROR de la universidad, recompilado cada lunes con GitHub Actions.
+5. **Transparencia**: una pestaña explica las definiciones, la fuente, la fecha de actualización y las limitaciones de cobertura.
+:::
+
+## Ejercicios graduados
+
+**Básico.** Elige un panel público (por ejemplo, de una agencia de financiación o de un observatorio) y analiza: ¿quién es su público?, ¿qué preguntas responde?, ¿explica sus fuentes?
+
+::: {.webex-solution boton="Ver solución"}
+Fíjate en las cifras clave, en si los gráficos tienen títulos que dicen algo y en si se indican la fuente y la fecha de actualización. Muchos paneles fallan en este último punto.
+:::
+
+**Intermedio.** Diseña en papel un panel de tres cifras clave y dos gráficos para seguir tu tesis o tu grupo.
+
+::: {.webex-solution boton="Ver solución"}
+Para una tesis: capítulos terminados, artículos enviados y aceptados, y meses hasta el depósito; gráficos de avance por mes y de estado de los artículos. Empieza por las preguntas que te haces cada mes.
+:::
+
+**Avanzado.** Construye un Quarto dashboard con `publicaciones.csv` con tres cifras clave, dos gráficos y un filtro, y publícalo en GitHub Pages.
+
+::: {.webex-solution boton="Ver solución"}
+Usa `format: dashboard`, celdas con `content: valuebox` para las cifras y OJS (`Inputs.select`) para el filtro si quieres que funcione sin servidor. Comprueba la accesibilidad: contraste, textos alternativos y que se pueda usar con el teclado.
+:::
+
+## Actividades
+
+::: {.clasificar #ia-p14-formato titulo="¿Informe, panel o aplicación?" categorias="Informe|Panel|Aplicación"}
+- Explicar el hallazgo principal de tu tesis → Informe
+- Seguir cada mes las publicaciones del grupo → Panel
+- Que el usuario calcule la potencia de un estudio cambiando supuestos → Aplicación
+- Mostrar la evolución del acceso abierto por centros, con filtros → Panel
+:::
+
+::: {.ordenar #ia-p14-diseno titulo="Ordena el diseño de un panel"}
+1. Identificar a los usuarios
+2. Formular sus preguntas
+3. Elegir un indicador para cada pregunta
+4. Decidir los filtros
+5. Elegir el gráfico de cada indicador
+:::
+
+## Reto evaluable {#reto-p14}
+
+::: {.callout-important appearance="simple" icon="false"}
+## Reto del capítulo 14 · Tu panel de datos
+1. Define el público y tres preguntas que debe responder un panel con datos de tu investigación.
+2. Calcula los indicadores con código reproducible.
+3. Construye el panel (Quarto dashboard, Shiny u OJS) con cifras clave, gráficos y al menos un filtro.
+4. Publícalo y documenta fuentes, definiciones, fecha de actualización y limitaciones.
+
+**Entrega:** con la [plantilla de entrega](plantillas/entrega_reto.qmd). Este reto **no tiene solución en el libro**.
+:::
+
+## Autoevaluación
+
+Responde a todas las preguntas y pulsa **Mostrar respuestas**. No cuenta para la nota.
+
+::: {.webex-check .webex-box}
+1. Para comunicar un hallazgo con un argumento es mejor un {{< mcq "panel" "*informe" "filtro" >}}
+2. Un buen panel muestra muchas cifras clave para que no falte nada. {{< torf false >}}
+3. En Quarto, un panel se crea con `format:` {{< fitb "dashboard" ignorecase=true >}}
+4. Shiny necesita un servidor (salvo con Shinylive). {{< torf true >}}
+5. Un panel debe indicar sus fuentes y la fecha de actualización. {{< torf true >}}
+6. Un sitio estático {{< mcq "necesita un servidor de pago" "*se puede publicar en GitHub Pages sin mantenimiento" "no admite interactividad" >}}
+7. Un panel de producción es una buena herramienta para clasificar a las personas de un grupo. {{< torf false >}}
+8. ¿Por dónde empieza el diseño de un panel?
+
+{{< longmcq "Por los gráficos más vistosos" "*Por sus usuarios y las preguntas que tienen" "Por la herramienta" >}}
+:::
+
+::: {.webex-solution boton="Ver explicaciones"}
+- El panel sirve para explorar y seguir.
+- Tres a cinco, con contexto.
+- `format: dashboard`.
+- Shinylive lo ejecuta en el navegador.
+- Sin ellas no se puede interpretar.
+- Como este libro.
+- Evaluación responsable.
+- Las preguntas deciden los indicadores.
+:::

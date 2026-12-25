@@ -1,0 +1,330 @@
+---
+engine: markdown
+---
+
+# Capítulo 13. Trabajar con datos grandes: Parquet, DuckDB y procesamiento por partes {#sec-cap13}
+
+::: {.callout-note appearance="default"}
+## Objetivos
+- Estimar cuánta memoria necesita un conjunto de datos y reducirla con tipos adecuados.
+- Procesar archivos que no caben en memoria por partes y con bases de datos analíticas (DuckDB).
+- Elegir formatos de almacenamiento eficientes (Parquet) para datos bibliométricos y de investigación.
+:::
+
+::: {.callout-note appearance="simple" icon="false"}
+## Glosario del capítulo
+[Formato columnar](92-glosario.qmd#gl-columnar) · [Parquet](92-glosario.qmd#gl-parquet) · [DuckDB](92-glosario.qmd#gl-duckdb) · [Procesamiento por partes](92-glosario.qmd#gl-chunks) · [Tipo categórico](92-glosario.qmd#gl-categorico)
+:::
+
+::: {.callout-tip appearance="simple" icon="false"}
+## Descargas
+[Plantilla de entrega del reto (.qmd)](plantillas/entrega_reto.qmd){.btn .btn-outline-primary .btn-sm download="entrega_reto.qmd"}
+:::
+
+## Lectura obligatoria
+
+::: {.lectura}
+Raasveldt, M.; Mühleisen, H. (2019). [DuckDB: An embeddable analytical database](https://doi.org/10.1145/3299869.3320212). En *Proceedings of the 2019 International Conference on Management of Data* (pp. 1981-1984). ACM.
+:::
+
+### Lecturas complementarias {.unnumbered}
+
+- @priem2022 — OpenAlex, cuyo volcado completo (*snapshot*) ocupa cientos de gigabytes y obliga a usar las técnicas de este capítulo.
+
+## 1. Cuando los datos no caben
+
+Un volcado de OpenAlex, todas las referencias de Crossref de un campo o veinte años de registros de préstamo de una red de bibliotecas: en investigación sobre la investigación es fácil llegar a archivos de varios gigabytes. Cargar un CSV así con `pd.read_csv()` o `read.csv()` puede agotar la memoria del ordenador.
+
+Hay tres estrategias, de la más sencilla a la más potente:
+
+| Estrategia | Idea | Herramientas |
+|---|---|---|
+| **Tipos adecuados** | Ocupar menos memoria por valor | `category`, enteros pequeños, fechas |
+| **Por partes** | Leer y resumir el archivo en trozos | `chunksize` en pandas, `readr::read_csv_chunked()` |
+| **Base de datos analítica** | Consultar el archivo sin cargarlo entero | DuckDB, Arrow, SQLite (capítulo 8) |
+
+: Estrategias para datos grandes {#tbl-p13-estrategias}
+
+## 2. Cuánta memoria ocupa una tabla
+
+Simulamos 200 000 registros de artículos (sin datos reales) y medimos su memoria:
+
+```{pyodide}
+#| autorun: true
+import pandas as pd, numpy as np
+rng = np.random.default_rng(2026)
+n = 200_000
+revistas = [f"Revista {i}" for i in range(300)]
+df = pd.DataFrame({
+    "anio": rng.integers(2000, 2026, n),
+    "revista": rng.choice(revistas, n),
+    "acceso": rng.choice(["oro", "verde", "bronce", "cerrado"], n),
+    "citas": rng.negative_binomial(1, 0.1, n),
+})
+def mb(d): return round(d.memory_usage(deep=True).sum() / 1e6, 1)
+mb(df)
+```
+
+Los textos repetidos (nombre de revista, tipo de acceso) son lo que más ocupa. Convertirlos en **categorías** guarda cada texto una vez y un código pequeño por fila; los años y las citas caben en enteros de menos bytes:
+
+```{pyodide}
+#| autorun: true
+df2 = df.astype({"revista": "category", "acceso": "category", "anio": "int16", "citas": "int32"})
+(mb(df), mb(df2))
+```
+
+### Ejercicio 13.1 · Ahorro de memoria {.unnumbered}
+
+¿Cuántas veces menos memoria ocupa `df2` que `df`? Redondea a un decimal.
+
+```{pyodide}
+#| exercise: p13_mem
+#| setup: true
+import pandas as pd, numpy as np
+rng = np.random.default_rng(2026); n = 200_000
+df = pd.DataFrame({"anio": rng.integers(2000, 2026, n), "revista": rng.choice([f"Revista {i}" for i in range(300)], n),
+                   "acceso": rng.choice(["oro", "verde", "bronce", "cerrado"], n), "citas": rng.negative_binomial(1, 0.1, n)})
+df2 = df.astype({"revista": "category", "acceso": "category", "anio": "int16", "citas": "int32"})
+def mb(d): return d.memory_usage(deep=True).sum() / 1e6
+```
+
+```{pyodide}
+#| exercise: p13_mem
+round(mb(df) / mb(______), 1)
+```
+
+::: {.hint exercise="p13_mem"}
+Divide la memoria de la tabla original entre la de la optimizada, `df2`.
+:::
+
+::: {.solution exercise="p13_mem"}
+```python
+round(mb(df) / mb(df2), 1)
+```
+Del orden de diez veces menos. Con un archivo real de varios gigabytes, esta diferencia puede decidir si el análisis cabe o no en tu ordenador.
+:::
+
+```{pyodide}
+#| exercise: p13_mem
+#| check: true
+ok = abs(result - round(mb(df) / mb(df2), 1)) < 1e-9
+feedback = {"correct": True, "message": f"Correcto: unas {result} veces menos."} if ok else {"correct": False, "message": "Divide entre mb(df2)."}
+feedback
+```
+
+## 3. Procesar por partes
+
+Si el archivo no cabe, se lee en trozos y se acumula el resumen. Escribimos la tabla en un CSV (en el sistema de archivos del navegador) y calculamos las citas medias por tipo de acceso leyéndolo en partes de 50 000 filas:
+
+```{pyodide}
+#| autorun: true
+df.to_csv("/tmp/articulos.csv", index=False)
+suma, cuenta = {}, {}
+for parte in pd.read_csv("/tmp/articulos.csv", chunksize=50_000, usecols=["acceso", "citas"]):
+    g = parte.groupby("acceso")["citas"].agg(["sum", "count"])
+    for k, fila in g.iterrows():
+        suma[k] = suma.get(k, 0) + fila["sum"]; cuenta[k] = cuenta.get(k, 0) + fila["count"]
+{k: round(suma[k] / cuenta[k], 2) for k in suma}
+```
+
+Fíjate en dos trucos: `usecols` lee solo las columnas necesarias y el resumen se acumula como **sumas y recuentos**, no como medias (la media de medias de trozos distintos sería incorrecta si los trozos tienen distinto tamaño).
+
+### Ejercicio 13.2 · Recuento por partes {.unnumbered}
+
+Cuenta cuántos artículos son de 2025 leyendo el archivo por partes.
+
+```{pyodide}
+#| exercise: p13_chunk
+#| setup: true
+import pandas as pd, numpy as np
+rng = np.random.default_rng(2026); n = 200_000
+pd.DataFrame({"anio": rng.integers(2000, 2026, n), "citas": rng.negative_binomial(1, 0.1, n)}).to_csv("/tmp/anios.csv", index=False)
+```
+
+```{pyodide}
+#| exercise: p13_chunk
+total = 0
+for parte in pd.read_csv("/tmp/anios.csv", chunksize=______):
+    total += int((parte["anio"] == 2025).sum())
+total
+```
+
+::: {.hint exercise="p13_chunk"}
+Cualquier tamaño de parte sirve, por ejemplo `50_000` filas.
+:::
+
+::: {.solution exercise="p13_chunk"}
+```python
+total = 0
+for parte in pd.read_csv("/tmp/anios.csv", chunksize=50_000):
+    total += int((parte["anio"] == 2025).sum())
+total
+```
+Unos 7700 (200 000 / 26 años). El resultado no depende del tamaño de las partes, solo la memoria que usas.
+:::
+
+```{pyodide}
+#| exercise: p13_chunk
+#| check: true
+ref = int((pd.read_csv("/tmp/anios.csv")["anio"] == 2025).sum())
+ok = result == ref
+feedback = {"correct": True, "message": f"Correcto: {ref} artículos."} if ok else {"correct": False, "message": "Indica un tamaño de parte, por ejemplo 50_000."}
+feedback
+```
+
+## 4. Parquet y DuckDB
+
+**Parquet** es un formato de archivo **columnar**: guarda juntos los valores de cada columna, comprimidos. Leer dos columnas de cincuenta no obliga a leer el resto, y los archivos suelen ocupar varias veces menos que el CSV equivalente. Es el formato habitual de los volcados de datos grandes.
+
+**DuckDB** es una base de datos analítica que se ejecuta dentro de tu programa, sin servidor [@raasveldt2019]. Permite consultar con SQL archivos CSV o Parquet **sin cargarlos en memoria**, aprovechando todos los núcleos del procesador. En tu ordenador:
+
+```python
+import duckdb
+# Consultar directamente un conjunto de archivos Parquet
+duckdb.sql("""
+    SELECT acceso, COUNT(*) AS n, AVG(citas) AS citas_medias
+    FROM 'datos/articulos/*.parquet'
+    WHERE anio >= 2020
+    GROUP BY acceso ORDER BY citas_medias DESC
+""").df()
+# Convertir un CSV enorme a Parquet una sola vez
+duckdb.sql("COPY (SELECT * FROM 'enorme.csv') TO 'enorme.parquet' (FORMAT parquet)")
+```
+
+```r
+library(duckdb)
+con <- dbConnect(duckdb())
+dbGetQuery(con, "SELECT anio, COUNT(*) FROM 'datos/articulos/*.parquet' GROUP BY anio")
+# o, con el paquete arrow: open_dataset("datos/articulos") |> filter(anio >= 2020) |> collect()
+```
+
+::: {.callout-tip}
+## Un flujo recomendado para volcados grandes
+1. Descarga el volcado una vez y guárdalo con su fecha (capítulo 10).
+2. Conviértelo a Parquet, particionado por año o por tipo de entidad.
+3. Filtra con DuckDB solo lo que necesitas (por ejemplo, los trabajos de tu campo) y guárdalo como un Parquet pequeño.
+4. Analiza ese subconjunto con pandas o R como siempre.
+:::
+
+## Laboratorio: ¿cabe en memoria? {#lab-p13-memoria}
+
+::: {.laboratorio}
+::: {.laboratorio-etiqueta}
+Laboratorio · cálculo en tu navegador
+:::
+
+Estima la memoria de una tabla según sus filas, columnas numéricas y columnas de texto. Los valores son orientativos.
+
+```{ojs}
+//| echo: false
+rango = window.Lab.rango
+viewof filas13 = rango("Millones de filas", [0.1, 500], {step: 0.1, value: 20, formato: x => x.toLocaleString("es-ES")})
+viewof num13 = rango("Columnas numéricas", [0, 50], {value: 6})
+viewof txt13 = rango("Columnas de texto", [0, 20], {value: 4})
+viewof ram13 = rango("Memoria de tu ordenador (GB)", [4, 128], {value: 16})
+```
+
+```{ojs}
+//| echo: false
+{
+  const n = filas13 * 1e6, bruto = n * (num13 * 8 + txt13 * 60) / 1e9, opt = n * (num13 * 4 + txt13 * 4) / 1e9, parquet = bruto / 6;
+  const f = x => x.toLocaleString("es-ES", {maximumFractionDigits: 1});
+  const d = html`<div role="status"></div>`;
+  d.innerHTML = `<ul><li>En pandas sin optimizar: <strong>${f(bruto)} GB</strong></li><li>Con categorías y enteros pequeños: <strong>${f(opt)} GB</strong></li><li>Archivo Parquet aproximado: <strong>${f(parquet)} GB</strong></li></ul>
+    <p class="${bruto < ram13 * 0.5 ? "lab-bien" : opt < ram13 * 0.5 ? "lab-medio" : "lab-mal"}">${bruto < ram13 * 0.5 ? "Cabe en memoria sin problemas." : opt < ram13 * 0.5 ? "Cabe si optimizas los tipos de las columnas." : "No cabe: procesa por partes o consulta con DuckDB sin cargarlo."}</p>`;
+  return d;
+}
+```
+
+Como regla práctica, pandas necesita varias veces el tamaño de la tabla durante algunas operaciones; conviene no superar la mitad de la memoria disponible.
+:::
+
+## Caso práctico resuelto
+
+::: {.callout-note appearance="simple" icon="false"}
+## La ventaja del acceso abierto con 30 millones de artículos
+Un doctorando quiere repetir el análisis del capítulo 10 de *Estadística para la investigación* con todos los artículos de un campo en OpenAlex.
+
+1. **Descarga** del volcado de trabajos de OpenAlex (JSON comprimido, cientos de gigabytes).
+2. **Conversión** a Parquet con DuckDB, seleccionando solo seis campos: año, campo, tipo de acceso, número de autores, citas y revista.
+3. **Filtro** de su campo: 30 millones de filas, 1,2 GB en Parquet.
+4. **Agregados** con DuckDB (citas medias por año y acceso) y una muestra aleatoria de 200 000 artículos para ajustar el modelo de binomial negativa en R.
+5. **Reproducibilidad**: los scripts de conversión, la fecha del volcado y el Parquet filtrado se depositan en Zenodo.
+:::
+
+## Ejercicios graduados
+
+**Básico.** Comprueba el uso de memoria de una tabla tuya con `df.memory_usage(deep=True)` y convierte a categoría las columnas de texto con pocos valores distintos.
+
+::: {.webex-solution boton="Ver solución"}
+`df.nunique()` indica cuántos valores distintos tiene cada columna. Las que tienen pocos en relación con las filas (tipo de documento, país, revista) ganan mucho como categoría.
+:::
+
+**Intermedio.** Calcula por partes la mediana de las citas. ¿Por qué no basta con acumular sumas?
+
+::: {.webex-solution boton="Ver solución"}
+La mediana no se puede combinar a partir de resúmenes por trozos como la media. Opciones: acumular una tabla de frecuencias de citas (los valores son enteros), usar una aproximación o calcularla con DuckDB, que la resuelve sin cargar todo en memoria.
+:::
+
+**Avanzado.** En tu ordenador, convierte un CSV grande a Parquet con DuckDB y compara el tamaño y el tiempo de una consulta en los dos formatos.
+
+::: {.webex-solution boton="Ver solución"}
+Usa `COPY ... TO ... (FORMAT parquet)` y mide con `time.perf_counter()`. Con consultas que usan pocas columnas, Parquet suele ser mucho más rápido porque no lee el resto.
+:::
+
+## Actividades
+
+::: {.clasificar #ia-p13-estrategia titulo="¿Qué estrategia usarías?" categorias="Optimizar tipos|Procesar por partes|DuckDB o Parquet"}
+- Una tabla de 2 GB en un ordenador de 16 GB con muchas columnas de texto repetido → Optimizar tipos
+- Contar registros por año en un CSV de 80 GB → DuckDB o Parquet
+- Calcular una suma por grupos en un CSV de 10 GB con un ordenador modesto → Procesar por partes
+- Consultar repetidamente un volcado de 300 GB → DuckDB o Parquet
+:::
+
+::: {.ordenar #ia-p13-flujo titulo="Ordena el flujo con un volcado grande"}
+1. Descargar el volcado y guardar su fecha
+2. Convertirlo a Parquet
+3. Filtrar con DuckDB el subconjunto necesario
+4. Analizar el subconjunto con pandas o R
+5. Depositar los scripts y el subconjunto
+:::
+
+## Reto evaluable {#reto-p13}
+
+::: {.callout-important appearance="simple" icon="false"}
+## Reto del capítulo 13 · Un análisis a escala
+1. Elige un conjunto de datos grande de tu área (un volcado, un registro administrativo, una base bibliográfica).
+2. Estima su memoria y elige una estrategia de las de este capítulo.
+3. Conviértelo a Parquet o procésalo por partes y calcula tres indicadores.
+4. Documenta los tiempos, el uso de memoria y cómo reproducir el proceso.
+
+**Entrega:** con la [plantilla de entrega](plantillas/entrega_reto.qmd). Este reto **no tiene solución en el libro**.
+:::
+
+## Autoevaluación
+
+Responde a todas las preguntas y pulsa **Mostrar respuestas**. No cuenta para la nota.
+
+::: {.webex-check .webex-box}
+1. Convertir textos repetidos en categorías reduce la memoria. {{< torf true >}}
+2. El formato que guarda juntos los valores de cada columna es el formato {{< fitb "columnar" ignorecase=true >}}
+3. Un formato de archivo columnar muy usado para datos grandes es {{< mcq "CSV" "*Parquet" "XLSX" >}}
+4. DuckDB necesita instalar y mantener un servidor. {{< torf false >}}
+5. Al procesar por partes, la media se obtiene acumulando sumas y {{< fitb "recuentos" "conteos" ignorecase=true >}}
+6. En pandas, el argumento que lee un CSV en trozos es {{< mcq "nrows" "*chunksize" "usecols" >}}
+7. Leer solo las columnas necesarias reduce la memoria. {{< torf true >}}
+8. ¿Por qué no se puede promediar la media de cada trozo?
+
+{{< longmcq "Porque pandas no lo permite" "*Porque los trozos pueden tener distinto tamaño y la media de medias no es la media global" "Porque los trozos están desordenados" >}}
+:::
+
+::: {.webex-solution boton="Ver explicaciones"}
+- Cada texto se guarda una vez.
+- Por oposición a los formatos por filas.
+- Comprimido y eficiente.
+- Es una biblioteca dentro de tu programa.
+- Se divide al final.
+- `usecols` elige columnas.
+- No se cargan las demás.
+- Hay que ponderar por el tamaño.
+:::

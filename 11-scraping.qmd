@@ -1,0 +1,338 @@
+---
+engine: markdown
+---
+
+# Capítulo 11. Extraer datos de la web con responsabilidad {#sec-cap11}
+
+::: {.callout-note appearance="default"}
+## Objetivos
+- Decidir cuándo extraer datos de páginas web (*web scraping*) y cuándo usar una API o un volcado de datos.
+- Extraer información de HTML con Python y respetar `robots.txt`, los términos de uso y la carga del servidor.
+- Evaluar las implicaciones legales y éticas: derechos sobre bases de datos, datos personales y reproducibilidad.
+:::
+
+::: {.callout-note appearance="simple" icon="false"}
+## Glosario del capítulo
+[Web scraping](92-glosario.qmd#gl-scraping) · [HTML](92-glosario.qmd#gl-html) · [Selector](92-glosario.qmd#gl-selector) · [robots.txt](92-glosario.qmd#gl-robots) · [Limitación de peticiones](92-glosario.qmd#gl-rate-limit)
+:::
+
+::: {.callout-tip appearance="simple" icon="false"}
+## Descargas
+[Plantilla de entrega del reto (.qmd)](plantillas/entrega_reto.qmd){.btn .btn-outline-primary .btn-sm download="entrega_reto.qmd"}
+:::
+
+## Lectura obligatoria
+
+::: {.lectura}
+Fiesler, C.; Beard, N.; Keegan, B. C. (2020). [No robots, spiders, or scrapers: Legal and ethical regulation of data collection methods in social media terms of service](https://doi.org/10.1609/icwsm.v14i1.7290). *Proceedings of the International AAAI Conference on Web and Social Media*, 14, 187-196.
+:::
+
+### Lecturas complementarias {.unnumbered}
+
+- @mancosu2020 — Qué datos públicos se pueden recoger y cuáles es correcto recoger: una propuesta para investigadores.
+
+## 1. ¿Hace falta extraer de la web?
+
+Muchas preguntas de investigación necesitan datos que solo están en páginas web: convocatorias de una agencia, políticas editoriales de revistas, catálogos de bibliotecas, programas de congresos. Antes de programar un extractor, sigue este orden:
+
+1. ¿Existe una **API** o un **volcado de datos** oficial? (capítulo 4). Es más fiable, más estable y suele estar permitido.
+2. ¿Puedes **pedir los datos** a la institución?
+3. Solo si no, considera extraerlos de las páginas, de forma **responsable**.
+
+```{dot}
+//| label: fig-p11-decision
+//| fig-cap: "Antes de extraer datos de la web."
+//| fig-alt: "Diagrama de decisión: si hay una API o volcado, úsalo; si no, si puedes pedir los datos, pídelos; si no, revisa términos de uso y robots.txt; si lo permiten, extrae con calma y documenta; si no, busca otra fuente o pide permiso."
+digraph {
+  bgcolor="white"; pad=0.2; rankdir=TB;
+  node [shape=box, style="rounded,filled", fillcolor="#eef3fb", color="#1a4d8f", fontname="Helvetica", fontsize=10];
+  edge [color="#45433f", fontname="Helvetica", fontsize=9];
+  a [label="¿Hay API o volcado?", shape=diamond, fillcolor="#fff7e0"]; b [label="Usa la API\n(capítulo 4)", fillcolor="#eaf6ef"];
+  c [label="¿Puedes pedir\nlos datos?", shape=diamond, fillcolor="#fff7e0"]; d [label="Pídelos", fillcolor="#eaf6ef"];
+  e [label="¿Lo permiten términos\nde uso y robots.txt?", shape=diamond, fillcolor="#fff7e0"]; f [label="Extrae con calma\ny documenta", fillcolor="#eaf6ef"]; g [label="Busca otra fuente\no pide permiso", fillcolor="#fdecea"];
+  a -> b [label="sí"]; a -> c [label="no"]; c -> d [label="sí"]; c -> e [label="no"]; e -> f [label="sí"]; e -> g [label="no"];
+}
+```
+
+## 2. HTML en cinco minutos
+
+Una página web es un documento **HTML**: texto marcado con etiquetas anidadas, como el XML de la TEI. Para extraer datos, buscamos los elementos que contienen la información por su etiqueta, su clase o su identificador (**selectores**).
+
+```html
+<ul class="convocatorias">
+  <li class="conv"><a href="/c/101">Ayudas para proyectos 2026</a> <span class="plazo">2026-03-15</span></li>
+  <li class="conv"><a href="/c/102">Contratos predoctorales</a> <span class="plazo">2026-02-01</span></li>
+</ul>
+```
+
+En tu ordenador se usan **Beautiful Soup** o **lxml** (Python) y **rvest** (R). Aquí usamos el analizador de HTML de la biblioteca estándar de Python, que funciona en el navegador:
+
+```{pyodide}
+#| autorun: true
+from html.parser import HTMLParser
+
+html_doc = """<ul class="convocatorias">
+<li class="conv"><a href="/c/101">Ayudas para proyectos 2026</a> <span class="plazo">2026-03-15</span></li>
+<li class="conv"><a href="/c/102">Contratos predoctorales</a> <span class="plazo">2026-02-01</span></li>
+<li class="conv"><a href="/c/103">Movilidad internacional</a> <span class="plazo">2026-04-30</span></li>
+</ul>"""
+
+class Convocatorias(HTMLParser):
+    def __init__(self):
+        super().__init__(); self.filas = []; self.campo = None
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        if tag == "a": self.filas.append({"titulo": "", "url": attrs["href"]}); self.campo = "titulo"
+        if tag == "span" and attrs.get("class") == "plazo": self.campo = "plazo"
+    def handle_data(self, data):
+        if self.campo: self.filas[-1][self.campo] = data.strip()
+    def handle_endtag(self, tag): self.campo = None
+
+p = Convocatorias(); p.feed(html_doc)
+import pandas as pd
+pd.DataFrame(p.filas)
+```
+
+Con Beautiful Soup el mismo código sería más corto:
+
+```python
+from bs4 import BeautifulSoup
+sopa = BeautifulSoup(html_doc, "html.parser")
+[(li.a.text, li.a["href"], li.select_one(".plazo").text) for li in sopa.select("li.conv")]
+```
+
+### Ejercicio 11.1 · ¿Cuántas convocatorias vencen antes de marzo? {.unnumbered}
+
+```{pyodide}
+#| exercise: p11_plazo
+#| setup: true
+import pandas as pd
+df = pd.DataFrame([{"titulo": "Ayudas para proyectos 2026", "plazo": "2026-03-15"},
+                   {"titulo": "Contratos predoctorales", "plazo": "2026-02-01"},
+                   {"titulo": "Movilidad internacional", "plazo": "2026-04-30"}])
+```
+
+```{pyodide}
+#| exercise: p11_plazo
+int((pd.to_datetime(df["plazo"]) < "______").sum())
+```
+
+::: {.hint exercise="p11_plazo"}
+Compara con el 1 de marzo de 2026 en formato ISO: `"2026-03-01"`.
+:::
+
+::: {.solution exercise="p11_plazo"}
+```python
+int((pd.to_datetime(df["plazo"]) < "2026-03-01").sum())
+```
+Una: los contratos predoctorales. Convertir las fechas a tipo fecha permite compararlas y ordenarlas.
+:::
+
+```{pyodide}
+#| exercise: p11_plazo
+#| check: true
+ok = result == 1
+feedback = {"correct": True, "message": "Correcto: una convocatoria."} if ok else {"correct": False, "message": "Compara con \"2026-03-01\"."}
+feedback
+```
+
+## 3. Extraer con responsabilidad
+
+### robots.txt y términos de uso
+
+Los sitios publican en `/robots.txt` qué partes no quieren que recorran los programas automáticos. No es una ley, pero ignorarlo es una mala práctica y puede llevar a que te bloqueen. Los **términos de uso** pueden prohibir la extracción automatizada: @fiesler2020 analizaron los de 116 plataformas sociales y mostraron que muchas la prohíben, aunque la investigación siga haciéndolo, lo que plantea un dilema ético y legal.
+
+```{pyodide}
+#| autorun: true
+from urllib.robotparser import RobotFileParser
+robots = """User-agent: *
+Disallow: /admin/
+Disallow: /buscar
+Crawl-delay: 5"""
+rp = RobotFileParser(); rp.parse(robots.splitlines())
+[(ruta, rp.can_fetch("mi-proyecto", ruta)) for ruta in ["/convocatorias", "/buscar?q=ia", "/admin/usuarios"]]
+```
+
+### Ejercicio 11.2 · ¿Se puede recorrer? {.unnumbered}
+
+```{pyodide}
+#| exercise: p11_robots
+#| setup: true
+from urllib.robotparser import RobotFileParser
+rp = RobotFileParser(); rp.parse(["User-agent: *", "Disallow: /privado/", "Crawl-delay: 10"])
+```
+
+```{pyodide}
+#| exercise: p11_robots
+rp.______("mi-proyecto", "/privado/actas")
+```
+
+::: {.hint exercise="p11_robots"}
+El método que comprueba si una ruta está permitida es `can_fetch`.
+:::
+
+::: {.solution exercise="p11_robots"}
+```python
+rp.can_fetch("mi-proyecto", "/privado/actas")
+```
+`False`: la ruta está excluida. `rp.crawl_delay("mi-proyecto")` devuelve los 10 segundos que el sitio pide entre peticiones.
+:::
+
+```{pyodide}
+#| exercise: p11_robots
+#| check: true
+ok = result is False
+feedback = {"correct": True, "message": "Correcto: no está permitido."} if ok else {"correct": False, "message": "Usa can_fetch."}
+feedback
+```
+
+### Buenas prácticas
+
+| Práctica | Cómo |
+|---|---|
+| Identificarte | Un `User-Agent` con el nombre del proyecto y un correo de contacto |
+| No sobrecargar | Una petición cada pocos segundos (o lo que diga `Crawl-delay`), fuera de horas punta |
+| Guardar lo descargado | Guarda el HTML bruto con la fecha: no repitas descargas y podrás reproducir la extracción |
+| Extraer solo lo necesario | Minimiza los datos personales |
+| Documentar | Fecha, URL, código y cambios de la estructura de la web |
+
+: Buenas prácticas de extracción {#tbl-p11-practicas}
+
+::: {.callout-warning}
+## Aspectos legales en España y la UE
+La legislación protege las **bases de datos** (derecho *sui generis*) y las obras incluidas en las páginas; la directiva europea de 2019 sobre derechos de autor permite la **minería de textos y datos** con fines de investigación científica a organismos de investigación sobre contenidos a los que se tiene acceso lícito. Si los datos incluyen **datos personales** (nombres, opiniones en redes), se aplica el RGPD: base legal, minimización, seguridad y, a menudo, la revisión de un comité de ética. Ante la duda, consulta al servicio jurídico o de protección de datos de tu universidad. Este capítulo no es asesoramiento legal.
+:::
+
+## Laboratorio: comprueba un robots.txt {#lab-p11-robots}
+
+::: {.laboratorio}
+::: {.laboratorio-etiqueta}
+Laboratorio · se ejecuta en tu navegador
+:::
+
+Escribe un `robots.txt` y una ruta. El laboratorio aplica las reglas `Disallow` y `Allow` para tu agente (simplificado: la regla más larga que coincide gana) e indica la espera entre peticiones.
+
+```{ojs}
+//| echo: false
+{
+  const raiz = html`<div>
+    <label for="p11-r" class="form-label">robots.txt</label>
+    <textarea id="p11-r" class="form-control" rows="6" style="font-family:monospace;font-size:.85rem">User-agent: *
+Disallow: /buscar
+Disallow: /perfil/
+Allow: /perfil/publico/
+Crawl-delay: 5</textarea>
+    <label for="p11-p" class="form-label" style="margin-top:.5rem">Ruta que quieres descargar</label>
+    <input id="p11-p" class="form-control" style="font-family:monospace" value="/perfil/publico/ana">
+    <div role="status" aria-live="polite" class="p11-out" style="margin-top:.6rem"></div></div>`;
+  const pinta = () => {
+    const lineas = raiz.querySelector("textarea").value.split("\n").map(l => l.split("#")[0].trim()).filter(Boolean);
+    let aplica = false, reglas = [], delay = null;
+    for (const l of lineas) {
+      const [k, ...v] = l.split(":"), val = v.join(":").trim(), key = k.trim().toLowerCase();
+      if (key === "user-agent") aplica = val === "*" || /mi-proyecto/i.test(val);
+      else if (aplica && (key === "disallow" || key === "allow") && val) reglas.push([key, val]);
+      else if (aplica && key === "crawl-delay") delay = val;
+    }
+    const ruta = raiz.querySelector("#p11-p").value.trim();
+    const coinc = reglas.filter(([, v]) => ruta.startsWith(v)).sort((a, b) => b[1].length - a[1].length);
+    const ok = !coinc.length || coinc[0][0] === "allow";
+    raiz.querySelector(".p11-out").innerHTML = `<p class="${ok ? "lab-bien" : "lab-mal"}"><strong>${ok ? "Permitido" : "No permitido"}</strong>${coinc.length ? ` por la regla <code>${coinc[0][0] === "allow" ? "Allow" : "Disallow"}: ${coinc[0][1]}</code>` : " (ninguna regla coincide)"}.</p>
+      <p>${delay ? `Espera al menos <strong>${delay} s</strong> entre peticiones.` : "No se indica espera: deja al menos uno o dos segundos entre peticiones."}</p>`;
+  };
+  raiz.addEventListener("input", pinta); pinta();
+  return raiz;
+}
+```
+:::
+
+## Caso práctico resuelto
+
+::: {.callout-note appearance="simple" icon="false"}
+## Las políticas de IA de 300 revistas
+Una investigadora quiere analizar qué dicen sobre la IA generativa las instrucciones a autores de 300 revistas.
+
+1. **Alternativas**: no hay API con esas políticas; las editoriales grandes las tienen en páginas comunes.
+2. **Permisos**: revisa `robots.txt` y los términos de uso de cada editorial; dos prohíben la extracción automática, así que copia a mano esas políticas.
+3. **Extractor** en Python: una petición cada 5 s con su correo en el `User-Agent`; guarda cada HTML con la fecha.
+4. **Extracción** del texto de la sección de IA con selectores, y revisión manual de 30 páginas para validar.
+5. **Publicación**: comparte las URL, las fechas y el código; los textos de las políticas se citan, pero no se redistribuye el corpus completo.
+:::
+
+## Ejercicios graduados
+
+**Básico.** Abre el `robots.txt` de tres sitios que uses en tu investigación (añade `/robots.txt` a la dirección) y anota qué restringen.
+
+::: {.webex-solution boton="Ver solución"}
+Fíjate en las reglas para `User-agent: *`, en las rutas excluidas y en si piden una espera. Algunos sitios excluyen los buscadores internos, que generan muchas peticiones.
+:::
+
+**Intermedio.** Amplía el analizador de la sección 2 para que extraiga también el número de cada convocatoria desde la URL (`/c/101` → 101).
+
+::: {.webex-solution boton="Ver solución"}
+Tras crear el DataFrame: `df["id"] = df["url"].str.extract(r"/c/(\d+)").astype(int)`. Extraer identificadores estables permite enlazar con descargas posteriores.
+:::
+
+**Avanzado.** En tu ordenador, escribe un extractor con `requests` y Beautiful Soup para una página permitida, con espera entre peticiones, `User-Agent` identificado y guardado del HTML bruto.
+
+::: {.webex-solution boton="Ver solución"}
+Usa `requests.get(url, headers={"User-Agent": "proyecto (correo@universidad.es)"}, timeout=30)`, `time.sleep(5)` entre peticiones y guarda `r.text` en `html/AAAA-MM-DD_id.html`. Separa la descarga del análisis: así puedes rehacer la extracción sin volver a descargar.
+:::
+
+## Actividades
+
+::: {.clasificar #ia-p11-practica titulo="¿Buena o mala práctica?" categorias="Buena práctica|Mala práctica"}
+- Usar la API oficial aunque haya que pedir una clave → Buena práctica
+- Lanzar 50 peticiones por segundo a la web de una revista pequeña → Mala práctica
+- Guardar el HTML descargado con la fecha → Buena práctica
+- Ocultar tu identidad para evitar bloqueos → Mala práctica
+- Recoger solo los campos necesarios para la pregunta → Buena práctica
+:::
+
+::: {.ordenar #ia-p11-flujo titulo="Ordena el flujo de una extracción responsable"}
+1. Buscar una API o un volcado oficial
+2. Revisar los términos de uso y robots.txt
+3. Descargar con calma y guardar el HTML bruto
+4. Extraer los datos con selectores
+5. Validar con una muestra revisada a mano
+:::
+
+## Reto evaluable {#reto-p11}
+
+::: {.callout-important appearance="simple" icon="false"}
+## Reto del capítulo 11 · Una extracción responsable
+1. Elige una fuente web de tu área sin API y justifica por qué necesitas extraerla.
+2. Revisa sus términos de uso y su `robots.txt` y documenta lo que permiten.
+3. Escribe un extractor que guarde el HTML bruto y extraiga al menos tres campos.
+4. Valida la extracción en una muestra y discute las implicaciones legales y éticas.
+
+**Entrega:** con la [plantilla de entrega](plantillas/entrega_reto.qmd). Este reto **no tiene solución en el libro**.
+:::
+
+## Autoevaluación
+
+Responde a todas las preguntas y pulsa **Mostrar respuestas**. No cuenta para la nota.
+
+::: {.webex-check .webex-box}
+1. Antes de extraer datos de una web conviene buscar una {{< fitb "API" ignorecase=true >}} o un volcado
+2. El archivo que indica qué partes de un sitio no deben recorrer los programas es {{< mcq "sitemap.xml" "*robots.txt" "index.html" >}}
+3. Respetar robots.txt es una obligación legal en todos los países. {{< torf false >}}
+4. Para identificar tu programa ante el servidor se usa la cabecera {{< mcq "Accept" "*User-Agent" "Cookie" >}}
+5. Guardar el HTML bruto descargado mejora la reproducibilidad. {{< torf true >}}
+6. Si los datos extraídos incluyen datos personales se aplica el {{< fitb "RGPD" ignorecase=true >}}
+7. En R, el paquete más usado para extraer datos de HTML es {{< mcq "dplyr" "*rvest" "ggplot2" >}}
+8. ¿Qué haces si los términos de uso prohíben la extracción automática?
+
+{{< longmcq "Extraer igualmente, sin decirlo" "*Buscar otra fuente, pedir permiso o recoger los datos de otra forma permitida, y documentarlo" "Usar un servidor intermedio para que no te detecten" >}}
+:::
+
+::: {.webex-solution boton="Ver explicaciones"}
+- Es más estable y suele estar permitida.
+- Está en la raíz del sitio.
+- Es una convención, aunque ignorarla tiene consecuencias.
+- Con un correo de contacto.
+- Permite rehacer la extracción.
+- Reglamento General de Protección de Datos.
+- En Python, Beautiful Soup o lxml.
+- El dilema ético que estudian Fiesler y colaboradores.
+:::

@@ -56,6 +56,10 @@ book:
     - 08-sql.qmd
     - 09-textos.qmd
     - 10-reproducibilidad.qmd
+    - 11-scraping.qmd
+    - 12-pruebas-ci.qmd
+    - 13-datos-escala.qmd
+    - 14-paneles.qmd
   appendices:
   - 90-chuleta.qmd
   - 94-laboratorio.qmd

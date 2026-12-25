@@ -188,3 +188,63 @@ Paquete que incluye sistema operativo, software y código para ejecutar un anál
 
 ### Manuscrito ejecutable {#gl-manuscrito}
 Documento que combina texto y código de modo que tablas, figuras y cifras se recalculan desde los datos al compilarlo. → [Capítulo 10](10-reproducibilidad.qmd)
+
+### Web scraping {#gl-scraping}
+Extracción automática de datos de páginas web mediante programas. → [Capítulo 11](11-scraping.qmd)
+
+### HTML {#gl-html}
+Lenguaje de marcado de las páginas web, con etiquetas anidadas, clases e identificadores. → [Capítulo 11](11-scraping.qmd)
+
+### Selector {#gl-selector}
+Expresión que identifica elementos de una página por su etiqueta, clase o identificador (por ejemplo, li.conv). → [Capítulo 11](11-scraping.qmd)
+
+### robots.txt {#gl-robots}
+Archivo en la raíz de un sitio web que indica qué rutas no deben recorrer los programas automáticos y a qué ritmo. → [Capítulo 11](11-scraping.qmd)
+
+### Limitación de peticiones {#gl-rate-limit}
+Práctica de espaciar las peticiones a un servidor para no sobrecargarlo (rate limiting). → [Capítulo 11](11-scraping.qmd)
+
+### Prueba unitaria {#gl-prueba-unitaria}
+Programa breve que comprueba que una función da el resultado esperado en un caso conocido. → [Capítulo 12](12-pruebas-ci.qmd)
+
+### Aserción {#gl-asercion}
+Instrucción que detiene el programa con un error si una condición no se cumple (assert). → [Capítulo 12](12-pruebas-ci.qmd)
+
+### Integración continua {#gl-ci}
+Ejecución automática de pruebas y compilaciones en un servidor limpio cada vez que cambia el repositorio. → [Capítulo 12](12-pruebas-ci.qmd)
+
+### GitHub Actions {#gl-actions}
+Servicio de integración continua de GitHub configurado con archivos YAML en .github/workflows. → [Capítulo 12](12-pruebas-ci.qmd)
+
+### Prueba de datos {#gl-prueba-datos}
+Comprobación automática de supuestos sobre los datos (sin duplicados, valores posibles, columnas completas). → [Capítulo 12](12-pruebas-ci.qmd)
+
+### Formato columnar {#gl-columnar}
+Forma de almacenar los datos que guarda juntos los valores de cada columna, lo que permite leer solo las necesarias y comprimir mejor. → [Capítulo 13](13-datos-escala.qmd)
+
+### Parquet {#gl-parquet}
+Formato de archivo columnar comprimido muy usado para datos grandes. → [Capítulo 13](13-datos-escala.qmd)
+
+### DuckDB {#gl-duckdb}
+Base de datos analítica que se ejecuta dentro del programa y consulta con SQL archivos CSV o Parquet sin cargarlos en memoria. → [Capítulo 13](13-datos-escala.qmd)
+
+### Procesamiento por partes {#gl-chunks}
+Lectura de un archivo grande en trozos para acumular resúmenes sin cargarlo entero (chunks). → [Capítulo 13](13-datos-escala.qmd)
+
+### Tipo categórico {#gl-categorico}
+Tipo de columna que guarda cada valor distinto una vez y un código por fila, y ahorra memoria con textos repetidos. → [Capítulo 13](13-datos-escala.qmd)
+
+### Panel de datos {#gl-panel}
+Presentación de indicadores y gráficos para seguir o explorar datos, a menudo con filtros (dashboard). → [Capítulo 14](14-paneles.qmd)
+
+### Indicador clave {#gl-kpi}
+Cifra destacada de un panel que responde a una pregunta principal de sus usuarios. → [Capítulo 14](14-paneles.qmd)
+
+### Filtro {#gl-filtro}
+Control de un panel que permite seleccionar un subconjunto de los datos (año, área, tipo). → [Capítulo 14](14-paneles.qmd)
+
+### Aplicación reactiva {#gl-reactiva}
+Aplicación en la que los resultados se recalculan automáticamente cuando el usuario cambia una entrada (como Shiny). → [Capítulo 14](14-paneles.qmd)
+
+### Sitio estático {#gl-estatico}
+Web formada por archivos que no necesitan un servidor de aplicaciones, como un panel de Quarto publicado en GitHub Pages. → [Capítulo 14](14-paneles.qmd)
